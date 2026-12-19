@@ -5,14 +5,16 @@
 #import "Anim26SpringBoardInterfaces.h"
 #import "Anim26TransitionAnalyzer.h"
 #import <objc/runtime.h>
+#import <os/log.h>
 
 static Anim26Config gConfig;
+static os_log_t gLog;
 static const void *kAnim26ArmedStateKey = &kAnim26ArmedStateKey;
 
 @interface Anim26ArmedTransition : NSObject
-@property (nonatomic, assign) BOOL inTransitionBegin;
 @property (nonatomic, assign) BOOL prepared;
 @property (nonatomic, assign) BOOL applied;
+@property (nonatomic, strong, nullable) id transitionContext;
 @property (nonatomic, assign) Anim26TransitionDescriptor descriptor;
 @property (nonatomic, weak, nullable) SBAppLayout *targetLayout;
 @end
@@ -30,13 +32,43 @@ static void Anim26ClearArmedTransition(SBFluidSwitcherViewController *switcherVC
     objc_setAssociatedObject(switcherVC, kAnim26ArmedStateKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-static void Anim26BeginArming(SBFluidSwitcherViewController *switcherVC) {
+static void Anim26BeginArming(SBFluidSwitcherViewController *switcherVC, id context) {
     if (!gConfig.enabled || !switcherVC) return;
     Anim26ArmedTransition *armed = [[Anim26ArmedTransition alloc] init];
-    armed.inTransitionBegin = YES;
     armed.prepared = NO;
     armed.applied = NO;
+    armed.transitionContext = context;
     objc_setAssociatedObject(switcherVC, kAnim26ArmedStateKey, armed, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+static SBMainDisplayLayoutState *Anim26ExtractFromState(SBFluidSwitcherLayoutContext *layoutContext, id context) {
+    if (layoutContext && [layoutContext respondsToSelector:@selector(transitioningFromLayoutState)]) {
+        SBMainDisplayLayoutState *s = layoutContext.transitioningFromLayoutState;
+        if (s) return s;
+    }
+    if (context && [context respondsToSelector:@selector(previousLayoutState)]) {
+        SBMainDisplayLayoutState *s = [context previousLayoutState];
+        if (s) return s;
+    }
+    if (layoutContext && [layoutContext respondsToSelector:@selector(previousLayoutState)]) {
+        return layoutContext.previousLayoutState;
+    }
+    return nil;
+}
+
+static SBMainDisplayLayoutState *Anim26ExtractToState(SBFluidSwitcherLayoutContext *layoutContext, id context) {
+    if (layoutContext && [layoutContext respondsToSelector:@selector(transitioningToLayoutState)]) {
+        SBMainDisplayLayoutState *s = layoutContext.transitioningToLayoutState;
+        if (s) return s;
+    }
+    if (context && [context respondsToSelector:@selector(layoutState)]) {
+        SBMainDisplayLayoutState *s = [context layoutState];
+        if (s) return s;
+    }
+    if (layoutContext && [layoutContext respondsToSelector:@selector(currentLayoutState)]) {
+        return layoutContext.currentLayoutState;
+    }
+    return nil;
 }
 
 static void Anim26PrepareArmedIfNeeded(SBFluidSwitcherViewController *switcherVC) {
@@ -45,42 +77,51 @@ static void Anim26PrepareArmedIfNeeded(SBFluidSwitcherViewController *switcherVC
     if (!armed || armed.prepared) return;
     armed.prepared = YES;
 
-    SBFluidSwitcherLayoutContext *layoutContext = nil;
-    if ([switcherVC respondsToSelector:@selector(layoutContext)]) {
-        layoutContext = switcherVC.layoutContext;
-    }
-    if (!layoutContext) {
-        Anim26ClearArmedTransition(switcherVC);
-        return;
-    }
+    SBFluidSwitcherLayoutContext *layoutContext = [switcherVC respondsToSelector:@selector(layoutContext)]
+                                                      ? switcherVC.layoutContext
+                                                      : nil;
+    id context = armed.transitionContext;
 
-    SBMainDisplayLayoutState *fromState = [layoutContext respondsToSelector:@selector(transitioningFromLayoutState)]
-                                              ? layoutContext.transitioningFromLayoutState
-                                              : nil;
-    SBMainDisplayLayoutState *toState = [layoutContext respondsToSelector:@selector(transitioningToLayoutState)]
-                                            ? layoutContext.transitioningToLayoutState
-                                            : nil;
+    SBMainDisplayLayoutState *fromState = Anim26ExtractFromState(layoutContext, context);
+    SBMainDisplayLayoutState *toState = Anim26ExtractToState(layoutContext, context);
+
+    long long fromMode = (fromState && [fromState respondsToSelector:@selector(unlockedEnvironmentMode)])
+                             ? fromState.unlockedEnvironmentMode
+                             : 0;
+    long long toMode = (toState && [toState respondsToSelector:@selector(unlockedEnvironmentMode)])
+                           ? toState.unlockedEnvironmentMode
+                           : 0;
 
     SBAppLayout *targetLayout = nil;
-    if (toState && [toState respondsToSelector:@selector(unlockedEnvironmentMode)] &&
-        toState.unlockedEnvironmentMode == SBUnlockedEnvironmentModeApplication) {
-        targetLayout = [layoutContext respondsToSelector:@selector(transitioningToAppLayout)]
-                           ? layoutContext.transitioningToAppLayout
-                           : nil;
-    } else if (fromState && [fromState respondsToSelector:@selector(unlockedEnvironmentMode)] &&
-               fromState.unlockedEnvironmentMode == SBUnlockedEnvironmentModeApplication) {
-        targetLayout = [layoutContext respondsToSelector:@selector(transitioningFromAppLayout)]
-                           ? layoutContext.transitioningFromAppLayout
-                           : nil;
+    if (toMode == SBUnlockedEnvironmentModeApplication) {
+        if (layoutContext && [layoutContext respondsToSelector:@selector(transitioningToAppLayout)]) {
+            targetLayout = layoutContext.transitioningToAppLayout;
+        }
+        if (!targetLayout && toState && [toState respondsToSelector:@selector(appLayout)]) {
+            targetLayout = [toState appLayout];
+        }
+    } else if (fromMode == SBUnlockedEnvironmentModeApplication) {
+        if (layoutContext && [layoutContext respondsToSelector:@selector(transitioningFromAppLayout)]) {
+            targetLayout = layoutContext.transitioningFromAppLayout;
+        }
+        if (!targetLayout && fromState && [fromState respondsToSelector:@selector(appLayout)]) {
+            targetLayout = [fromState appLayout];
+        }
     }
 
     if (!targetLayout) {
+        if (gLog) {
+            os_log_debug(gLog, "[Anim26] No targetLayout (fromMode=%{public}lld toMode=%{public}lld)", fromMode, toMode);
+        }
         Anim26ClearArmedTransition(switcherVC);
         return;
     }
 
     Anim26TransitionDescriptor desc = Anim26AnalyzeTransition(switcherVC, fromState, toState, targetLayout);
     if (desc.direction == Anim26TransitionDirectionNone) {
+        if (gLog) {
+            os_log_debug(gLog, "[Anim26] Transition ignored (fromMode=%{public}lld toMode=%{public}lld)", fromMode, toMode);
+        }
         Anim26ClearArmedTransition(switcherVC);
         return;
     }
@@ -104,9 +145,22 @@ static void Anim26ApplyIfArmed(SBFluidSwitcherViewController *switcherVC) {
 
     SBFluidSwitcherItemContainer *container = Anim26ItemContainerForAppLayout(switcherVC, targetLayout);
     UIView *pageView = Anim26PageViewForItemContainer(container);
-    if (!pageView) return;
+    if (!pageView) {
+        if (gLog) {
+            os_log_debug(gLog, "[Anim26] Deferred: container=%{public}d pageView=nil", container != nil);
+        }
+        return;
+    }
 
     armed.applied = YES;
+    if (gLog) {
+        os_log_info(gLog, "[Anim26] Applying dir=%{public}ld origin=(%{public}.2f, %{public}.2f) validIcon=%{public}d",
+                    (long)armed.descriptor.direction,
+                    (double)armed.descriptor.normalizedOrigin.x,
+                    (double)armed.descriptor.normalizedOrigin.y,
+                    armed.descriptor.hasValidIconFrame);
+    }
+
     if (armed.descriptor.direction == Anim26TransitionDirectionOpening) {
         [Anim26OpeningAnimator animateOpeningForPageView:pageView descriptor:armed.descriptor config:gConfig];
     } else if (armed.descriptor.direction == Anim26TransitionDirectionClosing) {
@@ -117,23 +171,6 @@ static void Anim26ApplyIfArmed(SBFluidSwitcherViewController *switcherVC) {
 %group SpringBoardCoreHooks
 
 %hook SBFluidSwitcherViewController
-
-- (void)layoutStateTransitionCoordinator:(id)coordinator transitionDidBeginWithTransitionContext:(id)context {
-    Anim26BeginArming(self);
-    %orig;
-    Anim26ApplyIfArmed(self);
-    Anim26ArmedTransition *armed = Anim26GetArmedTransition(self);
-    if (armed) {
-        armed.inTransitionBegin = NO;
-    }
-}
-
-- (void)layoutStateTransitionCoordinator:(id)coordinator transitionDidEndWithTransitionContext:(id)context {
-    // Clear armed state only; let any active CAKeyframeAnimation either settle cleanly to 0.0
-    // (where Anim26CleanupDelegate restores sublayerTransform) or be sampled seamlessly if interrupted.
-    Anim26ClearArmedTransition(self);
-    %orig;
-}
 
 - (void)_cancelInProcessAnimations {
     Anim26ClearArmedTransition(self);
@@ -156,6 +193,53 @@ static void Anim26ApplyIfArmed(SBFluidSwitcherViewController *switcherVC) {
 
 %end // SpringBoardCoreHooks
 
+%group SpringBoardPerformTransitionHooks
+
+%hook SBFluidSwitcherViewController
+
+- (void)performTransitionWithContext:(id)context
+                            animated:(bool)animated
+           alongsideAnimationHandler:(id)handler
+                          completion:(id)completion {
+    if (animated) {
+        Anim26BeginArming(self, context);
+    } else {
+        Anim26ClearArmedTransition(self);
+    }
+
+    %orig;
+
+    if (animated) {
+        Anim26ApplyIfArmed(self);
+    }
+    Anim26ClearArmedTransition(self);
+}
+
+%end
+
+%end // SpringBoardPerformTransitionHooks
+
+%group SpringBoardCoordinatorHooks
+
+%hook SBFluidSwitcherViewController
+
+- (void)layoutStateTransitionCoordinator:(id)coordinator transitionDidBeginWithTransitionContext:(id)context {
+    if (!Anim26GetArmedTransition(self)) {
+        Anim26BeginArming(self, context);
+    }
+    %orig;
+    Anim26ApplyIfArmed(self);
+}
+
+- (void)layoutStateTransitionCoordinator:(id)coordinator transitionDidEndWithTransitionContext:(id)context {
+    Anim26ClearArmedTransition(self);
+    %orig;
+}
+
+%end
+
+%end // SpringBoardCoordinatorHooks
+
 %group SpringBoardLayoutModeHooks
 
 %hook SBFluidSwitcherViewController
@@ -171,22 +255,66 @@ static void Anim26ApplyIfArmed(SBFluidSwitcherViewController *switcherVC) {
 
 %end // SpringBoardLayoutModeHooks
 
+%group SpringBoardUpdateLayoutModeHooks
+
+%hook SBFluidSwitcherViewController
+
+- (void)_updateVisibleItemsLayoutAndStyleWithBehaviorMode:(long long)mode completion:(id)completion {
+    %orig;
+    if (mode != 1) {
+        Anim26ApplyIfArmed(self);
+    }
+}
+
+%end
+
+%end // SpringBoardUpdateLayoutModeHooks
+
+%group SpringBoardLayoutAppHooks
+
+%hook SBFluidSwitcherViewController
+
+- (void)_layoutAppLayout:(id)appLayout behaviorMode:(long long)mode completion:(id)completion {
+    %orig;
+    if (mode != 1) {
+        Anim26ApplyIfArmed(self);
+    }
+}
+
+%end
+
+%end // SpringBoardLayoutAppHooks
+
 %ctor {
     NSString *bundleID = [[NSBundle mainBundle] bundleIdentifier];
     if (![bundleID isEqualToString:@"com.apple.springboard"]) {
         return;
     }
 
+    gLog = os_log_create("com.khushcodes.26anim", "SpringBoard");
+
     Class switcherVCClass = NSClassFromString(@"SBFluidSwitcherViewController");
     Class itemContainerClass = NSClassFromString(@"SBFluidSwitcherItemContainer");
     if (!switcherVCClass || !itemContainerClass) {
+        os_log_error(gLog, "[Anim26] Missing required SpringBoard switcher classes");
         return;
     }
 
     gConfig = Anim26SanitizedConfig(Anim26DefaultConfig());
     %init(SpringBoardCoreHooks);
 
-    if ([switcherVCClass instancesRespondToSelector:@selector(_layoutVisibleItemsWithBehaviorMode:completion:)]) {
-        %init(SpringBoardLayoutModeHooks);
-    }
+    BOOL hasPerform = [switcherVCClass instancesRespondToSelector:@selector(performTransitionWithContext:animated:alongsideAnimationHandler:completion:)];
+    BOOL hasCoord = [switcherVCClass instancesRespondToSelector:@selector(layoutStateTransitionCoordinator:transitionDidBeginWithTransitionContext:)];
+    BOOL hasLayoutVis = [switcherVCClass instancesRespondToSelector:@selector(_layoutVisibleItemsWithBehaviorMode:completion:)];
+    BOOL hasUpdateVis = [switcherVCClass instancesRespondToSelector:@selector(_updateVisibleItemsLayoutAndStyleWithBehaviorMode:completion:)];
+    BOOL hasLayoutApp = [switcherVCClass instancesRespondToSelector:@selector(_layoutAppLayout:behaviorMode:completion:)];
+
+    if (hasPerform) %init(SpringBoardPerformTransitionHooks);
+    if (hasCoord) %init(SpringBoardCoordinatorHooks);
+    if (hasLayoutVis) %init(SpringBoardLayoutModeHooks);
+    if (hasUpdateVis) %init(SpringBoardUpdateLayoutModeHooks);
+    if (hasLayoutApp) %init(SpringBoardLayoutAppHooks);
+
+    os_log_info(gLog, "[Anim26] Loaded in SpringBoard (perform=%{public}d coord=%{public}d layoutVis=%{public}d updateVis=%{public}d layoutApp=%{public}d)",
+                hasPerform, hasCoord, hasLayoutVis, hasUpdateVis, hasLayoutApp);
 }

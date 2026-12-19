@@ -36,7 +36,7 @@ static const NSUInteger kAnim26OpenSampleCount = 32;
     if (t <= 0.0) return startValue;
     if (t >= 1.0) return 0.0;
 
-    const CGFloat peakProgress = 0.24;
+    const CGFloat peakProgress = 0.30;
     if (t < peakProgress) {
         CGFloat u = t / peakProgress;
         return startValue + (peakValue - startValue) * Anim26SmoothStep(u);

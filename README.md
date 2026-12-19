@@ -32,7 +32,7 @@ An iPadOS 26/27-inspired SpringBoard application launch and dismissal animation 
 - `src/Anim26OpeningAnimator.h/.m` — Opening launch animation curves and target math
 - `src/Anim26ClosingAnimator.h/.m` — Closing dismissal animation curves and target math
 - `tests/Anim26Tests.m` — Host unit tests for configuration, spatial origin, curve continuity, symmetry, and `CALayer` state
-- `packages/com.khushcodes.26anim_0.1.0_iphoneos-arm64.deb` — Release rootless Debian package
+- `packages/com.khushcodes.26anim_0.1.1_iphoneos-arm64.deb` — Release rootless Debian package
 - `INVESTIGATION_REPORT.md` — Phase 1 SpringBoard architecture & SDK investigation
 - `TECHNICAL_ARCHITECTURE.md` — Detailed runtime architecture and math reference
 - `INSTALLATION.md` — Build and installation instructions for Dopamine / Sileo / Zebra

@@ -38,7 +38,7 @@ static int test_config_sanitization(void) {
     wild.splitViewTiltScale = 3.0;
     Anim26Config clamped = Anim26SanitizedConfig(wild);
     CHECK(clamped.perspectiveDistance >= 450.0);
-    CHECK(clamped.openMaxPitchRadians <= 0.4);
+    CHECK(clamped.openMaxPitchRadians <= 0.45);
     CHECK(clamped.closeMaxYawRadians >= 0.0);
     CHECK(clamped.openDuration <= 1.25);
     CHECK(clamped.splitViewTiltScale <= 1.0);

@@ -14,26 +14,26 @@ static inline CGFloat Anim26DegToRad(CGFloat degrees) {
 Anim26Config Anim26DefaultConfig(void) {
     Anim26Config cfg = {
         .enabled = YES,
-        .perspectiveDistance = 1250.0,
+        .perspectiveDistance = 900.0,
 
-        // Opening: crisp, tactile spatial unfold without excessive distortion.
-        .openMaxPitchRadians = Anim26DegToRad(8.5),
-        .openMaxYawRadians = Anim26DegToRad(9.0),
-        .openBasePitchRadians = Anim26DegToRad(3.2),
-        .openInitialScaleBoost = 1.018,
-        .openZDepthOffset = 18.0,
-        .openDuration = 0.48,
+        // Opening: distinct iPadOS 26/27 spatial perspective tilt without harsh distortion.
+        .openMaxPitchRadians = Anim26DegToRad(12.5),
+        .openMaxYawRadians = Anim26DegToRad(12.5),
+        .openBasePitchRadians = Anim26DegToRad(4.8),
+        .openInitialScaleBoost = 1.024,
+        .openZDepthOffset = 24.0,
+        .openDuration = 0.52,
         .openSpringMass = 1.0,
         .openSpringStiffness = 290.0,
         .openSpringDamping = 26.0,
         .openSpringInitialVelocity = 0.0,
 
         // Closing: symmetric fold-away tilt back toward icon/dock origin.
-        .closeMaxPitchRadians = Anim26DegToRad(8.0),
-        .closeMaxYawRadians = Anim26DegToRad(8.5),
-        .closeBasePitchRadians = Anim26DegToRad(2.8),
-        .closeZDepthOffset = -14.0,
-        .closeDuration = 0.42,
+        .closeMaxPitchRadians = Anim26DegToRad(11.5),
+        .closeMaxYawRadians = Anim26DegToRad(11.5),
+        .closeBasePitchRadians = Anim26DegToRad(4.2),
+        .closeZDepthOffset = -20.0,
+        .closeDuration = 0.46,
         .closeSpringMass = 1.0,
         .closeSpringStiffness = 310.0,
         .closeSpringDamping = 28.0,
@@ -45,7 +45,7 @@ Anim26Config Anim26DefaultConfig(void) {
 }
 
 Anim26Config Anim26SanitizedConfig(Anim26Config cfg) {
-    CGFloat maxTiltRad = Anim26DegToRad(22.0);
+    CGFloat maxTiltRad = Anim26DegToRad(24.0);
     cfg.perspectiveDistance = Anim26ClampCGFloat(cfg.perspectiveDistance, 450.0, 4000.0);
     cfg.openMaxPitchRadians = Anim26ClampCGFloat(cfg.openMaxPitchRadians, 0.0, maxTiltRad);
     cfg.openMaxYawRadians = Anim26ClampCGFloat(cfg.openMaxYawRadians, 0.0, maxTiltRad);

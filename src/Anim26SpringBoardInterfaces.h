@@ -22,6 +22,11 @@ typedef NS_ENUM(NSInteger, SBUnlockedEnvironmentMode) {
 - (nullable SBAppLayout *)appLayout;
 @end
 
+@interface SBWorkspaceApplicationSceneTransitionContext : NSObject
+@property (nonatomic, readonly, nullable) SBMainDisplayLayoutState *layoutState;
+@property (nonatomic, readonly, nullable) SBMainDisplayLayoutState *previousLayoutState;
+@end
+
 @interface SBFluidSwitcherLayoutContext : NSObject
 @property (nonatomic, readonly, nullable) id activeTransitionContext;
 @property (nonatomic, retain, nullable) id activeGesture;
@@ -49,9 +54,15 @@ typedef NS_ENUM(NSInteger, SBUnlockedEnvironmentMode) {
 @property (nonatomic, retain, nullable) SBFluidSwitcherLayoutContext *layoutContext;
 @property (nonatomic, retain, nullable) NSMutableDictionary *visibleItemContainers;
 @property (nonatomic, retain, nullable) UIView *contentView;
+- (void)performTransitionWithContext:(id)context
+                            animated:(bool)animated
+           alongsideAnimationHandler:(nullable id)handler
+                          completion:(nullable id)completion;
 - (void)layoutStateTransitionCoordinator:(id)coordinator transitionDidBeginWithTransitionContext:(id)context;
 - (void)layoutStateTransitionCoordinator:(id)coordinator transitionDidEndWithTransitionContext:(id)context;
 - (void)_layoutVisibleItemsWithBehaviorMode:(long long)mode completion:(nullable id)completion;
+- (void)_updateVisibleItemsLayoutAndStyleWithBehaviorMode:(long long)mode completion:(nullable id)completion;
+- (void)_layoutAppLayout:(id)appLayout behaviorMode:(long long)mode completion:(nullable id)completion;
 - (void)_cancelInProcessAnimations;
 - (struct CGRect)homeScreenIconFrameForAppLayout:(SBAppLayout *)appLayout;
 - (struct CGRect)iconImageFrameForAppLayout:(SBAppLayout *)appLayout;
