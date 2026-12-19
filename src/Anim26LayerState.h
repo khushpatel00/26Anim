@@ -22,6 +22,16 @@ extern NSString * const kAnim26YawAnimationKey;
 extern NSString * const kAnim26ZOffsetAnimationKey;
 extern NSString * const kAnim26ScaleAnimationKey;
 
+/// Shared smooth interpolation helpers.
+CGFloat Anim26SmoothStep(CGFloat t);
+CGFloat Anim26SmootherStep(CGFloat t);
+
+/// Builds a standardized additive linear-sampled keyframe animation.
+CAKeyframeAnimation *Anim26BuildAdditiveKeyframeAnimation(
+    NSString *keyPath,
+    CFTimeInterval duration,
+    NSArray<NSNumber *> *values);
+
 /// Safely locates the SBAppSwitcherPageView inside an SBFluidSwitcherItemContainer.
 UIView * _Nullable Anim26PageViewForItemContainer(SBFluidSwitcherItemContainer *container);
 

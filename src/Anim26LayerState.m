@@ -11,6 +11,32 @@ NSString * const kAnim26ScaleAnimationKey = @"com.khushcodes.26anim.scale";
 
 static const void *kAnim26SavedSublayerTransformKey = &kAnim26SavedSublayerTransformKey;
 
+CGFloat Anim26SmoothStep(CGFloat t) {
+    if (t <= 0.0) return 0.0;
+    if (t >= 1.0) return 1.0;
+    return t * t * (3.0 - 2.0 * t);
+}
+
+CGFloat Anim26SmootherStep(CGFloat t) {
+    if (t <= 0.0) return 0.0;
+    if (t >= 1.0) return 1.0;
+    return t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+}
+
+CAKeyframeAnimation *Anim26BuildAdditiveKeyframeAnimation(
+    NSString *keyPath,
+    CFTimeInterval duration,
+    NSArray<NSNumber *> *values) {
+    CAKeyframeAnimation *anim = [CAKeyframeAnimation animationWithKeyPath:keyPath];
+    anim.values = values;
+    anim.duration = duration;
+    anim.additive = YES;
+    anim.calculationMode = kCAAnimationLinear;
+    anim.removedOnCompletion = YES;
+    anim.fillMode = kCAFillModeRemoved;
+    return anim;
+}
+
 static UIView *Anim26FindSubviewOfClass(UIView *root, Class targetClass, int depth) {
     if (!root || !targetClass || depth > 4) return nil;
     if ([root isKindOfClass:targetClass]) return root;
@@ -106,8 +132,6 @@ Anim26PresentationSample Anim26SamplePresentationState(CALayer *pageLayer) {
     if (!pres) return sample;
 
     CATransform3D t = pres.transform;
-    // Extract approximate rotation angles and scale from the 3x3 upper-left matrix.
-    // For small rotations (|theta| < 25 deg), m32 ~ sin(pitchX) * sy and m13 ~ -sin(yawY) * sx.
     CGFloat sx = sqrt(t.m11 * t.m11 + t.m12 * t.m12 + t.m13 * t.m13);
     CGFloat sy = sqrt(t.m21 * t.m21 + t.m22 * t.m22 + t.m23 * t.m23);
     if (sx > 0.05 && sy > 0.05) {
