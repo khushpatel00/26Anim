@@ -31,8 +31,9 @@ static void Anim26LoadPreferences(void) {
         CFPreferencesCopyMultiple(NULL, domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost));
     gConfig = Anim26ConfigFromDictionary(prefs);
     if (gLog) {
-        os_log_info(gLog, "[Anim26] Reloaded prefs: enabled=%{public}d speed=%{public}.2f tilt=%{public}.2f persp=%{public}.0f",
-                    gConfig.enabled, (double)gConfig.speedMultiplier, (double)gConfig.tiltMultiplier, (double)gConfig.perspectiveDistance);
+        os_log_info(gLog, "[Anim26] Reloaded prefs: enabled=%{public}d speed=%{public}.2f deform=%{public}.2f tilt=%{public}.2f persp=%{public}.0f mesh=%{public}d",
+                    gConfig.enabled, (double)gConfig.speedMultiplier, (double)gConfig.deformationStrength,
+                    (double)gConfig.tiltMultiplier, (double)gConfig.perspectiveDistance, Anim26SupportsMeshTransform());
     }
 }
 
@@ -196,6 +197,14 @@ static void Anim26ApplyIfArmed(SBFluidSwitcherViewController *switcherVC) {
     if (!pageView) return;
 
     armed.applied = YES;
+    if (gLog) {
+        os_log_info(gLog, "[Anim26] Applying dir=%{public}ld primary=%{public}ld origin=(%{public}.2f, %{public}.2f) validIcon=%{public}d",
+                    (long)armed.descriptor.direction,
+                    (long)armed.descriptor.position.primaryDirection,
+                    (double)armed.descriptor.normalizedOrigin.x,
+                    (double)armed.descriptor.normalizedOrigin.y,
+                    armed.descriptor.hasValidIconFrame);
+    }
     if (armed.descriptor.direction == Anim26TransitionDirectionOpening) {
         [Anim26OpeningAnimator animateOpeningForPageView:pageView descriptor:armed.descriptor config:gConfig];
     } else if (armed.descriptor.direction == Anim26TransitionDirectionClosing) {
