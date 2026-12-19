@@ -4,12 +4,14 @@
 #import "Anim26OpeningAnimator.h"
 #import "Anim26SpringBoardInterfaces.h"
 #import "Anim26TransitionAnalyzer.h"
+#import <CoreFoundation/CoreFoundation.h>
 #import <objc/runtime.h>
 #import <os/log.h>
 
 static Anim26Config gConfig;
 static os_log_t gLog;
 static const void *kAnim26ArmedStateKey = &kAnim26ArmedStateKey;
+static const void *kAnim26OriginalResponseKey = &kAnim26OriginalResponseKey;
 
 @interface Anim26ArmedTransition : NSObject
 @property (nonatomic, assign) BOOL prepared;
@@ -21,6 +23,58 @@ static const void *kAnim26ArmedStateKey = &kAnim26ArmedStateKey;
 
 @implementation Anim26ArmedTransition
 @end
+
+static void Anim26LoadPreferences(void) {
+    CFStringRef domain = (__bridge CFStringRef)kAnim26PrefsDomain;
+    CFPreferencesAppSynchronize(domain);
+    NSDictionary *prefs = CFBridgingRelease(
+        CFPreferencesCopyMultiple(NULL, domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost));
+    gConfig = Anim26ConfigFromDictionary(prefs);
+    if (gLog) {
+        os_log_info(gLog, "[Anim26] Reloaded prefs: enabled=%{public}d speed=%{public}.2f tilt=%{public}.2f persp=%{public}.0f",
+                    gConfig.enabled, (double)gConfig.speedMultiplier, (double)gConfig.tiltMultiplier, (double)gConfig.perspectiveDistance);
+    }
+}
+
+static void Anim26PrefsChangedCallback(CFNotificationCenterRef center,
+                                       void *observer,
+                                       CFStringRef name,
+                                       const void *object,
+                                       CFDictionaryRef userInfo) {
+    (void)center;
+    (void)observer;
+    (void)name;
+    (void)object;
+    (void)userInfo;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        Anim26LoadPreferences();
+    });
+}
+
+static SBFFluidBehaviorSettings *Anim26ScaledFluidSettings(SBFFluidBehaviorSettings *settings) {
+    if (!settings) return nil;
+    if (![settings respondsToSelector:@selector(response)] ||
+        ![settings respondsToSelector:@selector(setResponse:)]) {
+        return settings;
+    }
+
+    NSNumber *orig = objc_getAssociatedObject(settings, kAnim26OriginalResponseKey);
+    if (!orig) {
+        double current = settings.response;
+        if (current <= 0.001) return settings;
+        orig = @(current);
+        objc_setAssociatedObject(settings, kAnim26OriginalResponseKey, orig, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+
+    double baseResponse = orig.doubleValue;
+    double speed = gConfig.enabled ? (double)gConfig.speedMultiplier : 1.0;
+    if (speed < 0.20) speed = 0.20;
+    double targetResponse = baseResponse / speed;
+    if (fabs(settings.response - targetResponse) > 1e-4) {
+        settings.response = targetResponse;
+    }
+    return settings;
+}
 
 static Anim26ArmedTransition *Anim26GetArmedTransition(SBFluidSwitcherViewController *switcherVC) {
     if (!switcherVC) return nil;
@@ -110,18 +164,12 @@ static void Anim26PrepareArmedIfNeeded(SBFluidSwitcherViewController *switcherVC
     }
 
     if (!targetLayout) {
-        if (gLog) {
-            os_log_debug(gLog, "[Anim26] No targetLayout (fromMode=%{public}lld toMode=%{public}lld)", fromMode, toMode);
-        }
         Anim26ClearArmedTransition(switcherVC);
         return;
     }
 
     Anim26TransitionDescriptor desc = Anim26AnalyzeTransition(switcherVC, fromState, toState, targetLayout);
     if (desc.direction == Anim26TransitionDirectionNone) {
-        if (gLog) {
-            os_log_debug(gLog, "[Anim26] Transition ignored (fromMode=%{public}lld toMode=%{public}lld)", fromMode, toMode);
-        }
         Anim26ClearArmedTransition(switcherVC);
         return;
     }
@@ -145,22 +193,9 @@ static void Anim26ApplyIfArmed(SBFluidSwitcherViewController *switcherVC) {
 
     SBFluidSwitcherItemContainer *container = Anim26ItemContainerForAppLayout(switcherVC, targetLayout);
     UIView *pageView = Anim26PageViewForItemContainer(container);
-    if (!pageView) {
-        if (gLog) {
-            os_log_debug(gLog, "[Anim26] Deferred: container=%{public}d pageView=nil", container != nil);
-        }
-        return;
-    }
+    if (!pageView) return;
 
     armed.applied = YES;
-    if (gLog) {
-        os_log_info(gLog, "[Anim26] Applying dir=%{public}ld origin=(%{public}.2f, %{public}.2f) validIcon=%{public}d",
-                    (long)armed.descriptor.direction,
-                    (double)armed.descriptor.normalizedOrigin.x,
-                    (double)armed.descriptor.normalizedOrigin.y,
-                    armed.descriptor.hasValidIconFrame);
-    }
-
     if (armed.descriptor.direction == Anim26TransitionDirectionOpening) {
         [Anim26OpeningAnimator animateOpeningForPageView:pageView descriptor:armed.descriptor config:gConfig];
     } else if (armed.descriptor.direction == Anim26TransitionDirectionClosing) {
@@ -285,6 +320,42 @@ static void Anim26ApplyIfArmed(SBFluidSwitcherViewController *switcherVC) {
 
 %end // SpringBoardLayoutAppHooks
 
+%group SpringBoardFluidSpeedHooks
+
+%hook SBFluidSwitcherAnimationSettings
+
+- (id)zoomUpSettings {
+    return Anim26ScaledFluidSettings(%orig);
+}
+
+- (id)iconZoomDownSettings {
+    return Anim26ScaledFluidSettings(%orig);
+}
+
+- (id)centerZoomSettings {
+    return Anim26ScaledFluidSettings(%orig);
+}
+
+- (id)launchAppFromSwitcherSettings {
+    return Anim26ScaledFluidSettings(%orig);
+}
+
+- (id)homeScreenScaleSettings {
+    return Anim26ScaledFluidSettings(%orig);
+}
+
+- (id)homeScreenOpacitySettings {
+    return Anim26ScaledFluidSettings(%orig);
+}
+
+- (id)wallpaperScaleSettings {
+    return Anim26ScaledFluidSettings(%orig);
+}
+
+%end
+
+%end // SpringBoardFluidSpeedHooks
+
 %ctor {
     NSString *bundleID = [[NSBundle mainBundle] bundleIdentifier];
     if (![bundleID isEqualToString:@"com.apple.springboard"]) {
@@ -300,21 +371,35 @@ static void Anim26ApplyIfArmed(SBFluidSwitcherViewController *switcherVC) {
         return;
     }
 
-    gConfig = Anim26SanitizedConfig(Anim26DefaultConfig());
+    Anim26LoadPreferences();
+    CFNotificationCenterAddObserver(
+        CFNotificationCenterGetDarwinNotifyCenter(),
+        NULL,
+        Anim26PrefsChangedCallback,
+        (__bridge CFStringRef)kAnim26ReloadNotification,
+        NULL,
+        CFNotificationSuspensionBehaviorDeliverImmediately);
+
     %init(SpringBoardCoreHooks);
 
-    BOOL hasPerform = [switcherVCClass instancesRespondToSelector:@selector(performTransitionWithContext:animated:alongsideAnimationHandler:completion:)];
-    BOOL hasCoord = [switcherVCClass instancesRespondToSelector:@selector(layoutStateTransitionCoordinator:transitionDidBeginWithTransitionContext:)];
-    BOOL hasLayoutVis = [switcherVCClass instancesRespondToSelector:@selector(_layoutVisibleItemsWithBehaviorMode:completion:)];
-    BOOL hasUpdateVis = [switcherVCClass instancesRespondToSelector:@selector(_updateVisibleItemsLayoutAndStyleWithBehaviorMode:completion:)];
-    BOOL hasLayoutApp = [switcherVCClass instancesRespondToSelector:@selector(_layoutAppLayout:behaviorMode:completion:)];
+    if ([switcherVCClass instancesRespondToSelector:@selector(performTransitionWithContext:animated:alongsideAnimationHandler:completion:)]) {
+        %init(SpringBoardPerformTransitionHooks);
+    }
+    if ([switcherVCClass instancesRespondToSelector:@selector(layoutStateTransitionCoordinator:transitionDidBeginWithTransitionContext:)]) {
+        %init(SpringBoardCoordinatorHooks);
+    }
+    if ([switcherVCClass instancesRespondToSelector:@selector(_layoutVisibleItemsWithBehaviorMode:completion:)]) {
+        %init(SpringBoardLayoutModeHooks);
+    }
+    if ([switcherVCClass instancesRespondToSelector:@selector(_updateVisibleItemsLayoutAndStyleWithBehaviorMode:completion:)]) {
+        %init(SpringBoardUpdateLayoutModeHooks);
+    }
+    if ([switcherVCClass instancesRespondToSelector:@selector(_layoutAppLayout:behaviorMode:completion:)]) {
+        %init(SpringBoardLayoutAppHooks);
+    }
 
-    if (hasPerform) %init(SpringBoardPerformTransitionHooks);
-    if (hasCoord) %init(SpringBoardCoordinatorHooks);
-    if (hasLayoutVis) %init(SpringBoardLayoutModeHooks);
-    if (hasUpdateVis) %init(SpringBoardUpdateLayoutModeHooks);
-    if (hasLayoutApp) %init(SpringBoardLayoutAppHooks);
-
-    os_log_info(gLog, "[Anim26] Loaded in SpringBoard (perform=%{public}d coord=%{public}d layoutVis=%{public}d updateVis=%{public}d layoutApp=%{public}d)",
-                hasPerform, hasCoord, hasLayoutVis, hasUpdateVis, hasLayoutApp);
+    Class animSettingsClass = NSClassFromString(@"SBFluidSwitcherAnimationSettings");
+    if (animSettingsClass && [animSettingsClass instancesRespondToSelector:@selector(zoomUpSettings)]) {
+        %init(SpringBoardFluidSpeedHooks);
+    }
 }

@@ -37,11 +37,34 @@ static int test_config_sanitization(void) {
     wild.openDuration = 99.0;
     wild.splitViewTiltScale = 3.0;
     Anim26Config clamped = Anim26SanitizedConfig(wild);
-    CHECK(clamped.perspectiveDistance >= 450.0);
-    CHECK(clamped.openMaxPitchRadians <= 0.45);
+    CHECK(clamped.perspectiveDistance >= 400.0);
+    CHECK(clamped.openMaxPitchRadians <= 0.65);
     CHECK(clamped.closeMaxYawRadians >= 0.0);
-    CHECK(clamped.openDuration <= 1.25);
+    CHECK(clamped.openDuration <= 3.0);
     CHECK(clamped.splitViewTiltScale <= 1.0);
+
+    NSDictionary *defaultsDict = Anim26DefaultPreferencesDictionary();
+    Anim26Config fromDefaults = Anim26ConfigFromDictionary(defaultsDict);
+    CHECK(fromDefaults.enabled == YES);
+    CHECK_NEAR(fromDefaults.speedMultiplier, 1.0, 1e-6);
+    CHECK_NEAR(fromDefaults.tiltMultiplier, 1.0, 1e-6);
+    CHECK_NEAR(fromDefaults.perspectiveDistance, 900.0, 1e-6);
+
+    Anim26Config slowHighTilt = Anim26ConfigFromDictionary(@{
+        @"enabled": @YES,
+        @"speedMultiplier": @0.5,
+        @"tiltMultiplier": @1.5,
+        @"openTiltDegrees": @12.0,
+        @"closeTiltDegrees": @10.0,
+        @"perspectiveDistance": @750.0,
+    });
+    CHECK_NEAR(slowHighTilt.openDuration, 0.52 / 0.5, 1e-6);
+    CHECK_NEAR(slowHighTilt.closeDuration, 0.46 / 0.5, 1e-6);
+    CHECK_NEAR(slowHighTilt.openMaxPitchRadians, (12.0 * M_PI / 180.0) * 1.5, 1e-6);
+    CHECK_NEAR(slowHighTilt.perspectiveDistance, 750.0, 1e-6);
+
+    Anim26Config disabledCfg = Anim26ConfigFromDictionary(@{ @"enabled": @NO });
+    CHECK(disabledCfg.enabled == NO);
     return 0;
 }
 

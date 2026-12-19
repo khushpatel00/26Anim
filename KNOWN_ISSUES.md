@@ -13,4 +13,5 @@ While `Anim26` compiles cleanly for `arm64` (`minos 15.0`, rootless `/var/jb`, a
 - Transitions where both `fromState` and `toState` have `unlockedEnvironmentMode == 3` (e.g., tapping another app directly from the Dock while inside an app, or resizing Split View) intentionally return `Anim26TransitionDirectionNone` to avoid distorting active Split View / Slide Over layouts.
 
 ## 4. Configuration Tuning
-- Internal parameters live in `Anim26DefaultConfig()` (`src/Anim26Config.m`) rather than a Settings preference bundle (`PreferenceLoader`), keeping the initial tweak minimal and free of extra bundle dependencies.
+- Settings sliders (`Settings -> 26Anim`) write to domain `com.khushcodes.26anim` via `CFPreferences` and post `com.khushcodes.26anim/ReloadPrefs` over the Darwin notification center so changes apply live without respringing.
+- Requires **PreferenceLoader** to appear in the Settings app; if `Settings -> 26Anim` does not appear after installation, ensure PreferenceLoader is installed and up to date in Sileo/Zebra and restart the Settings app.

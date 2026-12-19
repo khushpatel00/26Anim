@@ -1,9 +1,9 @@
 Package: com.khushcodes.26anim
 Name: 26Anim
-Version: 0.1.1
+Version: 0.2.0
 Architecture: iphoneos-arm64
-Description: iPadOS 26/27-inspired spatial perspective app launch and dismissal animations for iPadOS 15 SpringBoard.
+Description: iPadOS 26/27-inspired spatial perspective app launch and dismissal animations for iPadOS 15 SpringBoard, with live-updating Settings sliders.
 Maintainer: khushcodes
 Author: khushcodes
 Section: Tweaks
-Depends: mobilesubstrate | ellekit, firmware (>= 15.0)
+Depends: mobilesubstrate | ellekit, preferenceloader, firmware (>= 15.0)

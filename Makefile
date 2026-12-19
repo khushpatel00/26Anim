@@ -22,3 +22,5 @@ Anim26_FRAMEWORKS = UIKit QuartzCore CoreGraphics Foundation
 Anim26_CFLAGS = -fobjc-arc -Isrc -Wall -Wextra -Werror=implicit-function-declaration
 
 include $(THEOS_MAKE_PATH)/tweak.mk
+SUBPROJECTS += anim26prefs
+include $(THEOS_MAKE_PATH)/aggregate.mk

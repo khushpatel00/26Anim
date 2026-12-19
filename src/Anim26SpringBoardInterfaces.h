@@ -70,6 +70,21 @@ typedef NS_ENUM(NSInteger, SBUnlockedEnvironmentMode) {
 - (bool)isReduceMotionEnabled;
 @end
 
+@interface SBFFluidBehaviorSettings : NSObject
+@property (nonatomic) double response;
+@property (nonatomic) double dampingRatio;
+@end
+
+@interface SBFluidSwitcherAnimationSettings : NSObject
+- (nullable SBFFluidBehaviorSettings *)zoomUpSettings;
+- (nullable SBFFluidBehaviorSettings *)iconZoomDownSettings;
+- (nullable SBFFluidBehaviorSettings *)centerZoomSettings;
+- (nullable SBFFluidBehaviorSettings *)launchAppFromSwitcherSettings;
+- (nullable SBFFluidBehaviorSettings *)homeScreenScaleSettings;
+- (nullable SBFFluidBehaviorSettings *)homeScreenOpacitySettings;
+- (nullable SBFFluidBehaviorSettings *)wallpaperScaleSettings;
+@end
+
 NS_ASSUME_NONNULL_END
 
 #endif /* ANIM26_SPRINGBOARD_INTERFACES_H */

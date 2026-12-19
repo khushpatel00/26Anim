@@ -1,0 +1,265 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>items</key>
+	<array>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>All sliders apply live in SpringBoard without needing a respring.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>defaults</key>
+			<string>com.khushcodes.26anim</string>
+			<key>key</key>
+			<string>enabled</string>
+			<key>label</key>
+			<string>Enable 26Anim</string>
+			<key>default</key>
+			<true/>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Animation Speed</string>
+			<key>footerText</key>
+			<string>Controls both SpringBoard zoom speed and 3D tilt timing. Lower values slow down animations (0.25x slow-mo); higher values speed them up (2.5x).</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>defaults</key>
+			<string>com.khushcodes.26anim</string>
+			<key>key</key>
+			<string>speedMultiplier</string>
+			<key>min</key>
+			<real>0.25</real>
+			<key>max</key>
+			<real>2.5</real>
+			<key>default</key>
+			<real>1.0</real>
+			<key>showValue</key>
+			<true/>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Tilt Intensity (Overall)</string>
+			<key>footerText</key>
+			<string>Master multiplier for opening and closing tilt angles (0.0 = flat, 1.0 = balanced default, 2.0 = dramatic).</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>defaults</key>
+			<string>com.khushcodes.26anim</string>
+			<key>key</key>
+			<string>tiltMultiplier</string>
+			<key>min</key>
+			<real>0.0</real>
+			<key>max</key>
+			<real>2.0</real>
+			<key>default</key>
+			<real>1.0</real>
+			<key>showValue</key>
+			<true/>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Opening Tilt (Degrees)</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>defaults</key>
+			<string>com.khushcodes.26anim</string>
+			<key>key</key>
+			<string>openTiltDegrees</string>
+			<key>min</key>
+			<real>0.0</real>
+			<key>max</key>
+			<real>24.0</real>
+			<key>default</key>
+			<real>12.5</real>
+			<key>showValue</key>
+			<true/>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Closing Tilt (Degrees)</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>defaults</key>
+			<string>com.khushcodes.26anim</string>
+			<key>key</key>
+			<string>closeTiltDegrees</string>
+			<key>min</key>
+			<real>0.0</real>
+			<key>max</key>
+			<real>24.0</real>
+			<key>default</key>
+			<real>11.5</real>
+			<key>showValue</key>
+			<true/>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Base Lift Pitch (Degrees)</string>
+			<key>footerText</key>
+			<string>Subtle pitch applied even for icons near the center of the screen.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>defaults</key>
+			<string>com.khushcodes.26anim</string>
+			<key>key</key>
+			<string>basePitchDegrees</string>
+			<key>min</key>
+			<real>0.0</real>
+			<key>max</key>
+			<real>12.0</real>
+			<key>default</key>
+			<real>4.8</real>
+			<key>showValue</key>
+			<true/>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Perspective Depth (m34 Distance)</string>
+			<key>footerText</key>
+			<string>Lower values create stronger 3D foreshortening; higher values make perspective flatter.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>defaults</key>
+			<string>com.khushcodes.26anim</string>
+			<key>key</key>
+			<string>perspectiveDistance</string>
+			<key>min</key>
+			<real>450.0</real>
+			<key>max</key>
+			<real>2500.0</real>
+			<key>default</key>
+			<real>900.0</real>
+			<key>showValue</key>
+			<true/>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Z-Depth Travel (Points)</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>defaults</key>
+			<string>com.khushcodes.26anim</string>
+			<key>key</key>
+			<string>zDepthOffset</string>
+			<key>min</key>
+			<real>0.0</real>
+			<key>max</key>
+			<real>50.0</real>
+			<key>default</key>
+			<real>24.0</real>
+			<key>showValue</key>
+			<true/>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Scale Pop (%)</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>defaults</key>
+			<string>com.khushcodes.26anim</string>
+			<key>key</key>
+			<string>scaleBoostPercent</string>
+			<key>min</key>
+			<real>0.0</real>
+			<key>max</key>
+			<real>6.0</real>
+			<key>default</key>
+			<real>2.4</real>
+			<key>showValue</key>
+			<true/>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Split View / Slide Over Tilt Scale</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>defaults</key>
+			<string>com.khushcodes.26anim</string>
+			<key>key</key>
+			<string>splitViewTiltScale</string>
+			<key>min</key>
+			<real>0.0</real>
+			<key>max</key>
+			<real>1.0</real>
+			<key>default</key>
+			<real>0.45</real>
+			<key>showValue</key>
+			<true/>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Reset to Defaults</string>
+			<key>action</key>
+			<string>resetDefaults:</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Respring</string>
+			<key>action</key>
+			<string>respring:</string>
+		</dict>
+	</array>
+	<key>title</key>
+	<string>26Anim</string>
+</dict>
+</plist>
