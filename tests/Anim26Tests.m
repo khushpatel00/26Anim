@@ -6,6 +6,7 @@
 #import <stdio.h>
 
 #import "Anim26Config.h"
+#import "Anim26DeformationGeometry.h"
 #import "Anim26PositionClassifier.h"
 #import "Anim26TransitionAnalyzer.h"
 #import "Anim26LayerState.h"
@@ -49,19 +50,21 @@ static int test_config_sanitization(void) {
     CHECK(fromDefaults.enabled == YES);
     CHECK_NEAR(fromDefaults.speedMultiplier, 1.0, 1e-6);
     CHECK_NEAR(fromDefaults.tiltMultiplier, 1.0, 1e-6);
-    CHECK_NEAR(fromDefaults.perspectiveDistance, 900.0, 1e-6);
+    CHECK_NEAR(fromDefaults.perspectiveDistance, 1050.0, 1e-6);
 
     Anim26Config slowHighTilt = Anim26ConfigFromDictionary(@{
         @"enabled": @YES,
         @"speedMultiplier": @0.5,
         @"tiltMultiplier": @1.5,
+        @"deformationStrength": @1.4,
         @"openTiltDegrees": @12.0,
         @"closeTiltDegrees": @10.0,
         @"perspectiveDistance": @750.0,
     });
-    CHECK_NEAR(slowHighTilt.openDuration, 0.52 / 0.5, 1e-6);
-    CHECK_NEAR(slowHighTilt.closeDuration, 0.46 / 0.5, 1e-6);
+    CHECK_NEAR(slowHighTilt.openDuration, 0.50 / 0.5, 1e-6);
+    CHECK_NEAR(slowHighTilt.closeDuration, 0.48 / 0.5, 1e-6);
     CHECK_NEAR(slowHighTilt.openMaxPitchRadians, (12.0 * M_PI / 180.0) * 1.5, 1e-6);
+    CHECK_NEAR(slowHighTilt.deformationStrength, 1.4, 1e-6);
     CHECK_NEAR(slowHighTilt.perspectiveDistance, 750.0, 1e-6);
 
     Anim26Config disabledCfg = Anim26ConfigFromDictionary(@{ @"enabled": @NO });
@@ -260,6 +263,88 @@ static int test_quartzcore_layer_state_and_attachments(void) {
     return 0;
 }
 
+static int test_directional_deformation_geometry(void) {
+    CHECK(Anim26SupportsMeshTransform() == YES);
+    CGRect landscape = CGRectMake(0, 0, 1024, 768);
+    CGRect iconRects[9] = {
+        CGRectMake(480, 352, 64, 64),  // Center
+        CGRectMake(480, 690, 64, 64),  // Bottom Dock
+        CGRectMake(480, 40, 64, 64),   // Top
+        CGRectMake(40, 352, 64, 64),   // Left
+        CGRectMake(920, 352, 64, 64),  // Right
+        CGRectMake(40, 40, 64, 64),    // TL
+        CGRectMake(920, 40, 64, 64),   // TR
+        CGRectMake(40, 670, 64, 64),   // BL
+        CGRectMake(920, 670, 64, 64),  // BR
+    };
+
+    for (int idx = 0; idx < 9; idx++) {
+        Anim26PositionClassification pos = Anim26ClassifyIconPosition(iconRects[idx], landscape);
+        // Check all 49 vertices stay inside [0, 1]^2 and every quad has positive signed area (no folding).
+        CGPoint grid[7][7];
+        for (int r = 0; r <= 6; r++) {
+            for (int c = 0; c <= 6; c++) {
+                CGPoint p = Anim26WarpVertexUV(CGPointMake(c / 6.0, r / 6.0), pos, 1.0);
+                CHECK(p.x >= -1e-6 && p.x <= 1.0 + 1e-6);
+                CHECK(p.y >= -1e-6 && p.y <= 1.0 + 1e-6);
+                grid[r][c] = p;
+            }
+        }
+        for (int r = 0; r < 6; r++) {
+            for (int c = 0; c < 6; c++) {
+                CGPoint a = grid[r][c];
+                CGPoint b = grid[r][c + 1];
+                CGPoint d = grid[r + 1][c];
+                CGFloat cross = (b.x - a.x) * (d.y - a.y) - (b.y - a.y) * (d.x - a.x);
+                CHECK(cross > 1e-5);
+            }
+        }
+        id mesh = Anim26CreateMeshTransform(pos, 1.0);
+        CHECK(mesh != nil);
+    }
+
+    // Verify leading-edge narrowing for Bottom, Top, Left, Right:
+    Anim26PositionClassification pBot = Anim26ClassifyIconPosition(iconRects[1], landscape);
+    CGFloat topWidthBot = Anim26WarpVertexUV(CGPointMake(1, 0), pBot, 1.0).x - Anim26WarpVertexUV(CGPointMake(0, 0), pBot, 1.0).x;
+    CGFloat botWidthBot = Anim26WarpVertexUV(CGPointMake(1, 1), pBot, 1.0).x - Anim26WarpVertexUV(CGPointMake(0, 1), pBot, 1.0).x;
+    CHECK(botWidthBot < topWidthBot * 0.70);
+
+    Anim26PositionClassification pTop = Anim26ClassifyIconPosition(iconRects[2], landscape);
+    CGFloat topWidthTop = Anim26WarpVertexUV(CGPointMake(1, 0), pTop, 1.0).x - Anim26WarpVertexUV(CGPointMake(0, 0), pTop, 1.0).x;
+    CGFloat botWidthTop = Anim26WarpVertexUV(CGPointMake(1, 1), pTop, 1.0).x - Anim26WarpVertexUV(CGPointMake(0, 1), pTop, 1.0).x;
+    CHECK(topWidthTop < botWidthTop * 0.70);
+
+    Anim26PositionClassification pLeft = Anim26ClassifyIconPosition(iconRects[3], landscape);
+    CGFloat leftH = Anim26WarpVertexUV(CGPointMake(0, 1), pLeft, 1.0).y - Anim26WarpVertexUV(CGPointMake(0, 0), pLeft, 1.0).y;
+    CGFloat rightH = Anim26WarpVertexUV(CGPointMake(1, 1), pLeft, 1.0).y - Anim26WarpVertexUV(CGPointMake(1, 0), pLeft, 1.0).y;
+    CHECK(leftH < rightH * 0.70);
+
+    Anim26PositionClassification pRight = Anim26ClassifyIconPosition(iconRects[4], landscape);
+    CGFloat leftHR = Anim26WarpVertexUV(CGPointMake(0, 1), pRight, 1.0).y - Anim26WarpVertexUV(CGPointMake(0, 0), pRight, 1.0).y;
+    CGFloat rightHR = Anim26WarpVertexUV(CGPointMake(1, 1), pRight, 1.0).y - Anim26WarpVertexUV(CGPointMake(1, 0), pRight, 1.0).y;
+    CHECK(rightHR < leftHR * 0.70);
+
+    // Check complementary non-uniform scale & directional translation:
+    Anim26Config cfg = Anim26DefaultConfig();
+    Anim26TransitionDescriptor dLeft = {
+        .direction = Anim26TransitionDirectionClosing,
+        .position = pLeft,
+        .normalizedOrigin = pLeft.centerDisplacement,
+        .hasValidIconFrame = YES,
+    };
+    Anim26GeometryFrame fLeft = Anim26EvaluateGeometryFrame(1.0, dLeft, cfg, landscape.size, YES);
+    CHECK(fLeft.translateX < -10.0);
+    CHECK(fLeft.scaleDeltaY < fLeft.scaleDeltaX);
+
+    Anim26TransitionDescriptor dBot = dLeft;
+    dBot.position = pBot;
+    dBot.normalizedOrigin = pBot.centerDisplacement;
+    Anim26GeometryFrame fBot = Anim26EvaluateGeometryFrame(1.0, dBot, cfg, landscape.size, YES);
+    CHECK(fBot.translateY > 10.0);
+    CHECK(fBot.scaleDeltaX < fBot.scaleDeltaY);
+    return 0;
+}
+
 int main(void) {
     @autoreleasepool {
         if (test_config_sanitization() != 0) return 1;
@@ -267,6 +352,7 @@ int main(void) {
         if (test_opening_curve_and_targets() != 0) return 1;
         if (test_closing_curve_and_symmetry() != 0) return 1;
         if (test_quartzcore_layer_state_and_attachments() != 0) return 1;
+        if (test_directional_deformation_geometry() != 0) return 1;
         printf("PASS: All %d unit assertions passed.\n", gAssertionsRun);
     }
     return 0;

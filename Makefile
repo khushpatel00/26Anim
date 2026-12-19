@@ -15,6 +15,7 @@ Anim26_FILES = \
 	src/Anim26Config.m \
 	src/Anim26PositionClassifier.m \
 	src/Anim26TransitionAnalyzer.m \
+	src/Anim26DeformationGeometry.m \
 	src/Anim26LayerState.m \
 	src/Anim26OpeningAnimator.m \
 	src/Anim26ClosingAnimator.m
