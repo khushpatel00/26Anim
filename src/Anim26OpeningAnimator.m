@@ -2,31 +2,23 @@
 #import <QuartzCore/QuartzCore.h>
 #import <math.h>
 
-static const NSUInteger kAnim26OpenSampleCount = 32;
-
 @implementation Anim26OpeningAnimator
 
 + (Anim26OpeningTargets)targetsForDescriptor:(Anim26TransitionDescriptor)descriptor
                                       config:(Anim26Config)config {
+    Anim26GeometryFrame peak = Anim26EvaluateGeometryFrame(
+        1.0,
+        descriptor,
+        config,
+        CGSizeMake(1024.0, 768.0),
+        NO);
+
     Anim26OpeningTargets targets;
-    memset(&targets, 0, sizeof(targets));
-
-    CGFloat dx = descriptor.normalizedOrigin.x;
-    CGFloat dy = descriptor.normalizedOrigin.y;
-    CGFloat multiAppFactor = descriptor.isSplitOrMultiApp ? config.splitViewTiltScale : 1.0;
-    CGFloat switcherFactor = descriptor.isFromSwitcher ? 0.68 : 1.0;
-    CGFloat factor = multiAppFactor * switcherFactor;
-
-    CGFloat pitch = (config.openBasePitchRadians * (dy >= -0.15 ? 1.0 : -0.6)) +
-                    (dy * config.openMaxPitchRadians);
-    CGFloat yaw = -dx * config.openMaxYawRadians;
-
-    targets.targetPeakPitchX = pitch * factor;
-    targets.targetPeakYawY = yaw * factor;
-    targets.targetPeakZOffset = config.openZDepthOffset * factor;
-    targets.targetPeakScaleBoost = (config.openInitialScaleBoost - 1.0) * factor;
+    targets.targetPeakPitchX = peak.pitchX;
+    targets.targetPeakYawY = peak.yawY;
+    targets.targetPeakZOffset = peak.zOffset;
+    targets.targetPeakScaleBoost = 0.5 * (peak.scaleDeltaX + peak.scaleDeltaY);
     targets.duration = config.openDuration;
-
     return targets;
 }
 
@@ -36,16 +28,18 @@ static const NSUInteger kAnim26OpenSampleCount = 32;
     if (t <= 0.0) return startValue;
     if (t >= 1.0) return 0.0;
 
-    const CGFloat peakProgress = 0.30;
+    // Reverse expansion envelope: surges rapidly to peak directional funneling around t=0.22
+    // as the window emerges out of its icon, then un-squeezes smoothly with spring damping to 0.0.
+    const CGFloat peakProgress = 0.22;
     if (t < peakProgress) {
         CGFloat u = t / peakProgress;
         return startValue + (peakValue - startValue) * Anim26SmoothStep(u);
     }
 
     CGFloat u = (t - peakProgress) / (1.0 - peakProgress);
-    CGFloat decay = exp(-4.8 * u) * cos(1.15 * (CGFloat)M_PI * u * 0.5);
+    CGFloat decay = exp(-4.6 * u) * cos(1.10 * (CGFloat)M_PI * u * 0.5);
     CGFloat envelope = 1.0 - Anim26SmootherStep(u);
-    CGFloat weight = 0.55 * envelope + 0.45 * decay * (1.0 - u);
+    CGFloat weight = 0.58 * envelope + 0.42 * decay * (1.0 - u);
     if (weight < 0.0 && fabs(weight) < 1e-4) weight = 0.0;
     return peakValue * weight;
 }
@@ -60,35 +54,15 @@ static const NSUInteger kAnim26OpenSampleCount = 32;
 + (void)animateOpeningForLayer:(CALayer *)pageLayer
                     descriptor:(Anim26TransitionDescriptor)descriptor
                         config:(Anim26Config)config {
-    if (!pageLayer || !config.enabled) return;
-
-    Anim26PresentationSample sample = Anim26SamplePresentationState(pageLayer);
-    Anim26OpeningTargets targets = [self targetsForDescriptor:descriptor config:config];
-
-    CGFloat startPitch = (fabs(sample.pitchX) > 1e-4) ? sample.pitchX : (targets.targetPeakPitchX * 0.18);
-    CGFloat startYaw = (fabs(sample.yawY) > 1e-4) ? sample.yawY : (targets.targetPeakYawY * 0.18);
-    CGFloat startZ = (fabs(sample.zOffset) > 0.1) ? sample.zOffset : 0.0;
-
-    NSMutableArray<NSNumber *> *pitchValues = [NSMutableArray arrayWithCapacity:kAnim26OpenSampleCount + 1];
-    NSMutableArray<NSNumber *> *yawValues = [NSMutableArray arrayWithCapacity:kAnim26OpenSampleCount + 1];
-    NSMutableArray<NSNumber *> *zValues = [NSMutableArray arrayWithCapacity:kAnim26OpenSampleCount + 1];
-    NSMutableArray<NSNumber *> *scaleValues = [NSMutableArray arrayWithCapacity:kAnim26OpenSampleCount + 1];
-
-    for (NSUInteger i = 0; i <= kAnim26OpenSampleCount; i++) {
-        CGFloat t = (CGFloat)i / (CGFloat)kAnim26OpenSampleCount;
-        [pitchValues addObject:@([self evaluateOpeningCurveAtProgress:t startValue:startPitch peakValue:targets.targetPeakPitchX])];
-        [yawValues addObject:@([self evaluateOpeningCurveAtProgress:t startValue:startYaw peakValue:targets.targetPeakYawY])];
-        [zValues addObject:@([self evaluateOpeningCurveAtProgress:t startValue:startZ peakValue:targets.targetPeakZOffset])];
-        [scaleValues addObject:@([self evaluateScalePulseAtProgress:t peakBoost:targets.targetPeakScaleBoost])];
-    }
-
-    Anim26AttachAnimationsToLayer(
+    Anim26ApplySampledDeformationToLayer(
         pageLayer,
-        config.perspectiveDistance,
-        Anim26BuildAdditiveKeyframeAnimation(@"transform.rotation.x", targets.duration, pitchValues),
-        Anim26BuildAdditiveKeyframeAnimation(@"transform.rotation.y", targets.duration, yawValues),
-        Anim26BuildAdditiveKeyframeAnimation(@"transform.translation.z", targets.duration, zValues),
-        Anim26BuildAdditiveKeyframeAnimation(@"transform.scale", targets.duration, scaleValues));
+        descriptor,
+        config,
+        config.openDuration,
+        NO,
+        ^CGFloat(CGFloat t) {
+            return [self evaluateOpeningCurveAtProgress:t startValue:0.38 peakValue:1.0];
+        });
 }
 
 #if TARGET_OS_IPHONE

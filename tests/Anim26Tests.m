@@ -138,15 +138,20 @@ static int test_transition_classification_and_origin(void) {
 
 static int test_opening_curve_and_targets(void) {
     Anim26Config cfg = Anim26DefaultConfig();
+    CGRect bounds = CGRectMake(0, 0, 1024, 768);
+    Anim26PositionClassification pLeftDock = Anim26ClassifyIconPosition(CGRectMake(70, 690, 64, 64), bounds);
+    Anim26PositionClassification pRightDock = Anim26ClassifyIconPosition(CGRectMake(890, 690, 64, 64), bounds);
     Anim26TransitionDescriptor leftDock = {
         .direction = Anim26TransitionDirectionOpening,
-        .normalizedOrigin = CGPointMake(-0.8, 0.85),
+        .position = pLeftDock,
+        .normalizedOrigin = pLeftDock.centerDisplacement,
         .isFromSwitcher = NO,
         .isSplitOrMultiApp = NO,
         .hasValidIconFrame = YES,
     };
     Anim26TransitionDescriptor rightDock = leftDock;
-    rightDock.normalizedOrigin = CGPointMake(0.8, 0.85);
+    rightDock.position = pRightDock;
+    rightDock.normalizedOrigin = pRightDock.centerDisplacement;
 
     Anim26OpeningTargets tL = [Anim26OpeningAnimator targetsForDescriptor:leftDock config:cfg];
     Anim26OpeningTargets tR = [Anim26OpeningAnimator targetsForDescriptor:rightDock config:cfg];
@@ -182,9 +187,12 @@ static int test_opening_curve_and_targets(void) {
 
 static int test_closing_curve_and_symmetry(void) {
     Anim26Config cfg = Anim26DefaultConfig();
+    CGRect bounds = CGRectMake(0, 0, 1024, 768);
+    Anim26PositionClassification pLeftDock = Anim26ClassifyIconPosition(CGRectMake(110, 670, 64, 64), bounds);
     Anim26TransitionDescriptor desc = {
         .direction = Anim26TransitionDirectionClosing,
-        .normalizedOrigin = CGPointMake(-0.7, 0.8),
+        .position = pLeftDock,
+        .normalizedOrigin = pLeftDock.centerDisplacement,
         .isFromSwitcher = NO,
         .isSplitOrMultiApp = NO,
         .hasValidIconFrame = YES,
@@ -217,9 +225,13 @@ static int test_quartzcore_layer_state_and_attachments(void) {
     parent.sublayerTransform = originalParent;
 
     Anim26Config cfg = Anim26DefaultConfig();
+    CGRect bounds = CGRectMake(0, 0, 1024, 768);
+    pageLayer.bounds = bounds;
+    Anim26PositionClassification pRightDock = Anim26ClassifyIconPosition(CGRectMake(790, 680, 64, 64), bounds);
     Anim26TransitionDescriptor openDesc = {
         .direction = Anim26TransitionDirectionOpening,
-        .normalizedOrigin = CGPointMake(0.6, 0.8),
+        .position = pRightDock,
+        .normalizedOrigin = pRightDock.centerDisplacement,
         .isFromSwitcher = NO,
         .isSplitOrMultiApp = NO,
         .hasValidIconFrame = YES,
@@ -230,11 +242,19 @@ static int test_quartzcore_layer_state_and_attachments(void) {
     CHECK([pageLayer animationForKey:kAnim26PitchAnimationKey] != nil);
     CHECK([pageLayer animationForKey:kAnim26YawAnimationKey] != nil);
     CHECK([pageLayer animationForKey:kAnim26ZOffsetAnimationKey] != nil);
-    CHECK([pageLayer animationForKey:kAnim26ScaleAnimationKey] != nil);
+    CHECK([pageLayer animationForKey:kAnim26ScaleXAnimationKey] != nil);
+    CHECK([pageLayer animationForKey:kAnim26ScaleYAnimationKey] != nil);
+    CHECK([pageLayer animationForKey:kAnim26TranslateXAnimationKey] != nil);
+    CHECK([pageLayer animationForKey:kAnim26TranslateYAnimationKey] != nil);
+    CHECK([pageLayer animationForKey:kAnim26MeshAnimationKey] != nil);
 
     CAKeyframeAnimation *pitch = (CAKeyframeAnimation *)[pageLayer animationForKey:kAnim26PitchAnimationKey];
     CHECK(pitch.additive == YES);
     CHECK_NEAR([pitch.values.lastObject doubleValue], 0.0, 1e-9);
+
+    CAKeyframeAnimation *meshAnim = (CAKeyframeAnimation *)[pageLayer animationForKey:kAnim26MeshAnimationKey];
+    CHECK(meshAnim.additive == NO);
+    CHECK(meshAnim.values.count == 17);
 
     // Reverse immediately to Closing
     Anim26TransitionDescriptor closeDesc = openDesc;
@@ -242,12 +262,15 @@ static int test_quartzcore_layer_state_and_attachments(void) {
     [Anim26ClosingAnimator animateClosingForLayer:pageLayer descriptor:closeDesc config:cfg];
     CHECK(fabs(parent.sublayerTransform.m34 - (-1.0 / cfg.perspectiveDistance)) < 1e-6);
     CHECK([pageLayer animationForKey:kAnim26PitchAnimationKey] != nil);
+    CHECK([pageLayer animationForKey:kAnim26MeshAnimationKey] != nil);
     CAKeyframeAnimation *closePitch = (CAKeyframeAnimation *)[pageLayer animationForKey:kAnim26PitchAnimationKey];
     CHECK_NEAR([closePitch.values.lastObject doubleValue], 0.0, 1e-9);
 
-    // Cleanup restores exact original parent sublayerTransform
+    // Cleanup restores exact original parent sublayerTransform and clears meshTransform
     Anim26ClearAnimationsAndPerspectiveForLayer(pageLayer);
     CHECK([pageLayer animationForKey:kAnim26PitchAnimationKey] == nil);
+    CHECK([pageLayer animationForKey:kAnim26MeshAnimationKey] == nil);
+    CHECK([pageLayer valueForKey:@"meshTransform"] == nil);
     CHECK(CATransform3DEqualToTransform(parent.sublayerTransform, originalParent));
 
     // Verify rotation sign extraction matches QuartzCore CATransform3DMakeRotation

@@ -2,6 +2,7 @@
 #define ANIM26_OPENING_ANIMATOR_H
 
 #import "Anim26Config.h"
+#import "Anim26DeformationGeometry.h"
 #import "Anim26LayerState.h"
 #import "Anim26TransitionAnalyzer.h"
 #import <TargetConditionals.h>

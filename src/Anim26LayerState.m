@@ -1,4 +1,5 @@
 #import "Anim26LayerState.h"
+#import "Anim26DeformationGeometry.h"
 #if TARGET_OS_IPHONE
 #import "Anim26SpringBoardInterfaces.h"
 #endif
@@ -10,6 +11,11 @@ NSString * const kAnim26PitchAnimationKey = @"com.khushcodes.26anim.pitchX";
 NSString * const kAnim26YawAnimationKey = @"com.khushcodes.26anim.yawY";
 NSString * const kAnim26ZOffsetAnimationKey = @"com.khushcodes.26anim.zOffset";
 NSString * const kAnim26ScaleAnimationKey = @"com.khushcodes.26anim.scale";
+NSString * const kAnim26ScaleXAnimationKey = @"com.khushcodes.26anim.scaleX";
+NSString * const kAnim26ScaleYAnimationKey = @"com.khushcodes.26anim.scaleY";
+NSString * const kAnim26TranslateXAnimationKey = @"com.khushcodes.26anim.transX";
+NSString * const kAnim26TranslateYAnimationKey = @"com.khushcodes.26anim.transY";
+NSString * const kAnim26MeshAnimationKey = @"com.khushcodes.26anim.mesh";
 
 static const void *kAnim26SavedSublayerTransformKey = &kAnim26SavedSublayerTransformKey;
 static const void *kAnim26LayerGenerationKey = &kAnim26LayerGenerationKey;
@@ -32,11 +38,9 @@ static const void *kAnim26LayerGenerationKey = &kAnim26LayerGenerationKey;
         return;
     }
 
-    // Only restore parent perspective when no newer Anim26 animation has replaced this generation.
     if (![layer animationForKey:kAnim26PitchAnimationKey] &&
-        ![layer animationForKey:kAnim26YawAnimationKey] &&
-        ![layer animationForKey:kAnim26ZOffsetAnimationKey] &&
-        ![layer animationForKey:kAnim26ScaleAnimationKey]) {
+        ![layer animationForKey:kAnim26ScaleXAnimationKey] &&
+        ![layer animationForKey:kAnim26MeshAnimationKey]) {
         Anim26ClearAnimationsAndPerspectiveForLayer(layer);
     }
 }
@@ -69,6 +73,19 @@ CAKeyframeAnimation *Anim26BuildAdditiveKeyframeAnimation(
     return anim;
 }
 
+CAKeyframeAnimation *Anim26BuildMeshKeyframeAnimation(
+    CFTimeInterval duration,
+    NSArray *meshValues) {
+    CAKeyframeAnimation *anim = [CAKeyframeAnimation animationWithKeyPath:@"meshTransform"];
+    anim.values = meshValues;
+    anim.duration = duration;
+    anim.additive = NO;
+    anim.calculationMode = kCAAnimationLinear;
+    anim.removedOnCompletion = YES;
+    anim.fillMode = kCAFillModeRemoved;
+    return anim;
+}
+
 void Anim26EnsurePerspectiveOnParentOfLayer(CALayer *pageLayer, CGFloat perspectiveDistance) {
     CALayer *parent = pageLayer.superlayer;
     if (!parent || perspectiveDistance <= 1.0) return;
@@ -94,6 +111,15 @@ void Anim26ClearAnimationsAndPerspectiveForLayer(CALayer *pageLayer) {
     [pageLayer removeAnimationForKey:kAnim26YawAnimationKey];
     [pageLayer removeAnimationForKey:kAnim26ZOffsetAnimationKey];
     [pageLayer removeAnimationForKey:kAnim26ScaleAnimationKey];
+    [pageLayer removeAnimationForKey:kAnim26ScaleXAnimationKey];
+    [pageLayer removeAnimationForKey:kAnim26ScaleYAnimationKey];
+    [pageLayer removeAnimationForKey:kAnim26TranslateXAnimationKey];
+    [pageLayer removeAnimationForKey:kAnim26TranslateYAnimationKey];
+    [pageLayer removeAnimationForKey:kAnim26MeshAnimationKey];
+
+    if (Anim26SupportsMeshTransform()) {
+        [pageLayer setValue:nil forKey:@"meshTransform"];
+    }
 
     CALayer *parent = pageLayer.superlayer;
     if (parent) {
@@ -105,13 +131,17 @@ void Anim26ClearAnimationsAndPerspectiveForLayer(CALayer *pageLayer) {
     }
 }
 
-void Anim26AttachAnimationsToLayer(
+void Anim26AttachDeformationAnimationsToLayer(
     CALayer *pageLayer,
     CGFloat perspectiveDistance,
     CAKeyframeAnimation *pitchAnim,
     CAKeyframeAnimation *yawAnim,
     CAKeyframeAnimation *zAnim,
-    CAKeyframeAnimation *scaleAnim) {
+    CAKeyframeAnimation *scaleXAnim,
+    CAKeyframeAnimation *scaleYAnim,
+    CAKeyframeAnimation *transXAnim,
+    CAKeyframeAnimation *transYAnim,
+    CAKeyframeAnimation *meshAnim) {
     if (!pageLayer) return;
 
     Anim26ClearAnimationsAndPerspectiveForLayer(pageLayer);
@@ -128,11 +158,97 @@ void Anim26AttachAnimationsToLayer(
     [pageLayer addAnimation:pitchAnim forKey:kAnim26PitchAnimationKey];
     [pageLayer addAnimation:yawAnim forKey:kAnim26YawAnimationKey];
     [pageLayer addAnimation:zAnim forKey:kAnim26ZOffsetAnimationKey];
-    [pageLayer addAnimation:scaleAnim forKey:kAnim26ScaleAnimationKey];
+    [pageLayer addAnimation:scaleXAnim forKey:kAnim26ScaleXAnimationKey];
+    [pageLayer addAnimation:scaleYAnim forKey:kAnim26ScaleYAnimationKey];
+    [pageLayer addAnimation:transXAnim forKey:kAnim26TranslateXAnimationKey];
+    [pageLayer addAnimation:transYAnim forKey:kAnim26TranslateYAnimationKey];
+
+    if (meshAnim && Anim26SupportsMeshTransform()) {
+        [pageLayer addAnimation:meshAnim forKey:kAnim26MeshAnimationKey];
+    }
+}
+
+static inline CGFloat Anim26BlendInterrupted(CGFloat t, CGFloat startVal, CGFloat targetVal) {
+    CGFloat blend = 1.0 - Anim26SmoothStep(fmin(1.0, t / 0.25));
+    return targetVal + (startVal - targetVal) * blend;
+}
+
+void Anim26ApplySampledDeformationToLayer(
+    CALayer *pageLayer,
+    Anim26TransitionDescriptor descriptor,
+    Anim26Config config,
+    CFTimeInterval duration,
+    BOOL isClosing,
+    CGFloat (^intensityCurve)(CGFloat t)) {
+    if (!pageLayer || !config.enabled || !intensityCurve) return;
+
+    static const NSUInteger kScalarSteps = 32;
+    static const NSUInteger kMeshSteps = 16;
+
+    Anim26PresentationSample sample = Anim26SamplePresentationState(pageLayer);
+    CGSize layerSize = pageLayer.bounds.size;
+
+    CGFloat multiAppFactor = descriptor.isSplitOrMultiApp ? config.splitViewTiltScale : 1.0;
+    CGFloat switcherFactor = descriptor.isFromSwitcher ? 0.68 : 1.0;
+    CGFloat meshScaleFactor = config.deformationStrength * multiAppFactor * switcherFactor;
+
+    BOOL hasInterruptPitch = (fabs(sample.pitchX) > 1e-4);
+    BOOL hasInterruptYaw = (fabs(sample.yawY) > 1e-4);
+    BOOL hasInterruptZ = (fabs(sample.zOffset) > 0.1);
+    BOOL hasInterruptX = (fabs(sample.translateX) > 0.5);
+    BOOL hasInterruptY = (fabs(sample.translateY) > 0.5);
+
+    NSMutableArray<NSNumber *> *pitchValues = [NSMutableArray arrayWithCapacity:kScalarSteps + 1];
+    NSMutableArray<NSNumber *> *yawValues = [NSMutableArray arrayWithCapacity:kScalarSteps + 1];
+    NSMutableArray<NSNumber *> *zValues = [NSMutableArray arrayWithCapacity:kScalarSteps + 1];
+    NSMutableArray<NSNumber *> *scaleXValues = [NSMutableArray arrayWithCapacity:kScalarSteps + 1];
+    NSMutableArray<NSNumber *> *scaleYValues = [NSMutableArray arrayWithCapacity:kScalarSteps + 1];
+    NSMutableArray<NSNumber *> *transXValues = [NSMutableArray arrayWithCapacity:kScalarSteps + 1];
+    NSMutableArray<NSNumber *> *transYValues = [NSMutableArray arrayWithCapacity:kScalarSteps + 1];
+
+    for (NSUInteger i = 0; i <= kScalarSteps; i++) {
+        CGFloat t = (CGFloat)i / (CGFloat)kScalarSteps;
+        CGFloat k = intensityCurve(t);
+        Anim26GeometryFrame frame = Anim26EvaluateGeometryFrame(k, descriptor, config, layerSize, isClosing);
+
+        [pitchValues addObject:@(hasInterruptPitch ? Anim26BlendInterrupted(t, sample.pitchX, frame.pitchX) : frame.pitchX)];
+        [yawValues addObject:@(hasInterruptYaw ? Anim26BlendInterrupted(t, sample.yawY, frame.yawY) : frame.yawY)];
+        [zValues addObject:@(hasInterruptZ ? Anim26BlendInterrupted(t, sample.zOffset, frame.zOffset) : frame.zOffset)];
+        [scaleXValues addObject:@(frame.scaleDeltaX)];
+        [scaleYValues addObject:@(frame.scaleDeltaY)];
+        [transXValues addObject:@(hasInterruptX ? Anim26BlendInterrupted(t, sample.translateX, frame.translateX) : frame.translateX)];
+        [transYValues addObject:@(hasInterruptY ? Anim26BlendInterrupted(t, sample.translateY, frame.translateY) : frame.translateY)];
+    }
+
+    CAKeyframeAnimation *meshAnim = nil;
+    if (Anim26SupportsMeshTransform() && meshScaleFactor > 1e-4) {
+        NSMutableArray *meshValues = [NSMutableArray arrayWithCapacity:kMeshSteps + 1];
+        for (NSUInteger i = 0; i <= kMeshSteps; i++) {
+            CGFloat t = (CGFloat)i / (CGFloat)kMeshSteps;
+            CGFloat k = intensityCurve(t);
+            id mesh = Anim26CreateMeshTransform(descriptor.position, k * meshScaleFactor);
+            if (mesh) [meshValues addObject:mesh];
+        }
+        if (meshValues.count == kMeshSteps + 1) {
+            meshAnim = Anim26BuildMeshKeyframeAnimation(duration, meshValues);
+        }
+    }
+
+    Anim26AttachDeformationAnimationsToLayer(
+        pageLayer,
+        config.perspectiveDistance,
+        Anim26BuildAdditiveKeyframeAnimation(@"transform.rotation.x", duration, pitchValues),
+        Anim26BuildAdditiveKeyframeAnimation(@"transform.rotation.y", duration, yawValues),
+        Anim26BuildAdditiveKeyframeAnimation(@"transform.translation.z", duration, zValues),
+        Anim26BuildAdditiveKeyframeAnimation(@"transform.scale.x", duration, scaleXValues),
+        Anim26BuildAdditiveKeyframeAnimation(@"transform.scale.y", duration, scaleYValues),
+        Anim26BuildAdditiveKeyframeAnimation(@"transform.translation.x", duration, transXValues),
+        Anim26BuildAdditiveKeyframeAnimation(@"transform.translation.y", duration, transYValues),
+        meshAnim);
 }
 
 Anim26PresentationSample Anim26SamplePresentationState(CALayer *pageLayer) {
-    Anim26PresentationSample sample = {0.0, 0.0, 0.0, 1.0};
+    Anim26PresentationSample sample = {0.0, 0.0, 0.0, 0.0, 0.0, 1.0};
     if (!pageLayer) return sample;
 
     CALayer *pres = pageLayer.presentationLayer;
@@ -146,6 +262,8 @@ Anim26PresentationSample Anim26SamplePresentationState(CALayer *pageLayer) {
         sample.yawY = atan2(-t.m13, sqrt(t.m23 * t.m23 + t.m33 * t.m33));
         sample.scaleMultiplier = (sx + sy) * 0.5;
     }
+    sample.translateX = t.m41;
+    sample.translateY = t.m42;
     sample.zOffset = t.m43;
     return sample;
 }

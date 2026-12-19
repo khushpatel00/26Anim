@@ -2,31 +2,23 @@
 #import "Anim26LayerState.h"
 #import <math.h>
 
-static const NSUInteger kAnim26CloseSampleCount = 32;
-
 @implementation Anim26ClosingAnimator
 
 + (Anim26ClosingTargets)targetsForDescriptor:(Anim26TransitionDescriptor)descriptor
                                       config:(Anim26Config)config {
+    Anim26GeometryFrame peak = Anim26EvaluateGeometryFrame(
+        1.0,
+        descriptor,
+        config,
+        CGSizeMake(1024.0, 768.0),
+        YES);
+
     Anim26ClosingTargets targets;
-    memset(&targets, 0, sizeof(targets));
-
-    CGFloat dx = descriptor.normalizedOrigin.x;
-    CGFloat dy = descriptor.normalizedOrigin.y;
-    CGFloat multiAppFactor = descriptor.isSplitOrMultiApp ? config.splitViewTiltScale : 1.0;
-    CGFloat switcherFactor = descriptor.isFromSwitcher ? 0.68 : 1.0;
-    CGFloat factor = multiAppFactor * switcherFactor;
-
-    CGFloat pitch = (config.closeBasePitchRadians * (dy >= -0.15 ? 1.0 : -0.6)) +
-                    (dy * config.closeMaxPitchRadians);
-    CGFloat yaw = -dx * config.closeMaxYawRadians;
-
-    targets.targetPeakPitchX = pitch * factor;
-    targets.targetPeakYawY = yaw * factor;
-    targets.targetPeakZOffset = config.closeZDepthOffset * factor;
-    targets.targetPeakScaleDip = -0.016 * factor;
+    targets.targetPeakPitchX = peak.pitchX;
+    targets.targetPeakYawY = peak.yawY;
+    targets.targetPeakZOffset = peak.zOffset;
+    targets.targetPeakScaleDip = 0.5 * (peak.scaleDeltaX + peak.scaleDeltaY);
     targets.duration = config.closeDuration;
-
     return targets;
 }
 
@@ -36,7 +28,10 @@ static const NSUInteger kAnim26CloseSampleCount = 32;
     if (t <= 0.0) return startValue;
     if (t >= 1.0) return 0.0;
 
-    const CGFloat peakProgress = 0.42;
+    // Leading-edge contraction curve: accelerates smoothly from flat full-screen (0.0)
+    // into peak directional funneling at t=0.44, then relaxes smoothly back to 0.0 as
+    // the contracted window resolves into the flat icon footprint.
+    const CGFloat peakProgress = 0.44;
     if (t < peakProgress) {
         CGFloat u = t / peakProgress;
         return startValue + (peakValue - startValue) * Anim26SmoothStep(u);
@@ -54,35 +49,15 @@ static const NSUInteger kAnim26CloseSampleCount = 32;
 + (void)animateClosingForLayer:(CALayer *)pageLayer
                     descriptor:(Anim26TransitionDescriptor)descriptor
                         config:(Anim26Config)config {
-    if (!pageLayer || !config.enabled) return;
-
-    Anim26PresentationSample sample = Anim26SamplePresentationState(pageLayer);
-    Anim26ClosingTargets targets = [self targetsForDescriptor:descriptor config:config];
-
-    CGFloat startPitch = (fabs(sample.pitchX) > 1e-4) ? sample.pitchX : 0.0;
-    CGFloat startYaw = (fabs(sample.yawY) > 1e-4) ? sample.yawY : 0.0;
-    CGFloat startZ = (fabs(sample.zOffset) > 0.1) ? sample.zOffset : 0.0;
-
-    NSMutableArray<NSNumber *> *pitchValues = [NSMutableArray arrayWithCapacity:kAnim26CloseSampleCount + 1];
-    NSMutableArray<NSNumber *> *yawValues = [NSMutableArray arrayWithCapacity:kAnim26CloseSampleCount + 1];
-    NSMutableArray<NSNumber *> *zValues = [NSMutableArray arrayWithCapacity:kAnim26CloseSampleCount + 1];
-    NSMutableArray<NSNumber *> *scaleValues = [NSMutableArray arrayWithCapacity:kAnim26CloseSampleCount + 1];
-
-    for (NSUInteger i = 0; i <= kAnim26CloseSampleCount; i++) {
-        CGFloat t = (CGFloat)i / (CGFloat)kAnim26CloseSampleCount;
-        [pitchValues addObject:@([self evaluateClosingCurveAtProgress:t startValue:startPitch peakValue:targets.targetPeakPitchX])];
-        [yawValues addObject:@([self evaluateClosingCurveAtProgress:t startValue:startYaw peakValue:targets.targetPeakYawY])];
-        [zValues addObject:@([self evaluateClosingCurveAtProgress:t startValue:startZ peakValue:targets.targetPeakZOffset])];
-        [scaleValues addObject:@([self evaluateScaleDipAtProgress:t peakDip:targets.targetPeakScaleDip])];
-    }
-
-    Anim26AttachAnimationsToLayer(
+    Anim26ApplySampledDeformationToLayer(
         pageLayer,
-        config.perspectiveDistance,
-        Anim26BuildAdditiveKeyframeAnimation(@"transform.rotation.x", targets.duration, pitchValues),
-        Anim26BuildAdditiveKeyframeAnimation(@"transform.rotation.y", targets.duration, yawValues),
-        Anim26BuildAdditiveKeyframeAnimation(@"transform.translation.z", targets.duration, zValues),
-        Anim26BuildAdditiveKeyframeAnimation(@"transform.scale", targets.duration, scaleValues));
+        descriptor,
+        config,
+        config.closeDuration,
+        YES,
+        ^CGFloat(CGFloat t) {
+            return [self evaluateClosingCurveAtProgress:t startValue:0.0 peakValue:1.0];
+        });
 }
 
 #if TARGET_OS_IPHONE

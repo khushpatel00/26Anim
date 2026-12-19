@@ -2,6 +2,7 @@
 #define ANIM26_CLOSING_ANIMATOR_H
 
 #import "Anim26Config.h"
+#import "Anim26DeformationGeometry.h"
 #import "Anim26TransitionAnalyzer.h"
 #import <QuartzCore/QuartzCore.h>
 #import <TargetConditionals.h>
