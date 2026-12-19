@@ -1,4 +1,4 @@
-# Technical Architecture (`26Anim`)
+# Technical Architecture (`26Anim v0.3.0`)
 
 ## 1. SpringBoard Transition Integration
 
@@ -12,44 +12,42 @@ SBMainWorkspace -> SBAppToAppWorkspaceTransaction -> SBFluidSwitcherAnimationCon
   │
   ▼
 SBFluidSwitcherViewController
-  ├── layoutStateTransitionCoordinator:transitionDidBeginWithTransitionContext:
+  ├── performTransitionWithContext:animated:alongsideAnimationHandler:completion:
   │     ├── Arms transition state (Anim26BeginArming)
   │     ├── Calls %orig (updates layoutContext + runs Preparing mode=1 + Animating mode!=1)
-  │     └── Fallback apply if _layoutVisibleItemsWithBehaviorMode:completion: did not fire
-  ├── _layoutVisibleItemsWithBehaviorMode:completion: (mode != 1)
-  │     └── Classifies Open/Close & triggers Anim26OpeningAnimator / Anim26ClosingAnimator
-  └── layoutStateTransitionCoordinator:transitionDidEndWithTransitionContext:
-        └── Clears armed state ONLY (allows smooth completion or presentationLayer sampling)
+  │     └── Fallback apply if layout mode hooks did not fire
+  ├── _layoutVisibleItemsWithBehaviorMode:completion: / _updateVisibleItemsLayoutAndStyleWithBehaviorMode:completion:
+  │     └── Classifies direction & triggers Anim26OpeningAnimator / Anim26ClosingAnimator
+  └── SBFluidSwitcherAnimationSettings
+        └── Scales transition SBFFluidBehaviorSettings.response by speedMultiplier
 ```
 
-### Why `SBAppSwitcherPageView` + `Additive CAKeyframeAnimation`?
-- `SBFluidSwitcherViewController` actively mutates `SBFluidSwitcherItemContainer`'s `frame`, `center`, and `transform` during layout passes. Overwriting `itemContainer.layer.transform` would conflict with SpringBoard's frame/scale interpolation.
-- Inside each `SBFluidSwitcherItemContainer`, `_pageView` (`SBAppSwitcherPageView`) hosts the live scene overlay, snapshot, shadow, and icon crossfade (`SBFluidSwitcherIconOverlayView`).
-- `Anim26` installs perspective (`m34 = -1.0 / perspectiveDistance`) on `pageView.layer.superlayer.sublayerTransform` (saving any prior matrix) and attaches **additive** `CAKeyframeAnimation` objects for:
-  - `transform.rotation.x` (spatial pitch)
-  - `transform.rotation.y` (spatial yaw/bank)
-  - `transform.translation.z` (depth lift / retreat)
-  - `transform.scale` (subtle spatial breath pulse)
-- Every curve returns to exact `0.0` at `t = 1.0` (`removedOnCompletion = YES`), ensuring zero residual transform on active full-screen apps or recycled switcher cards.
+## 2. Continuous Position Classification (`Anim26PositionClassifier`)
 
-## 2. Spatial Origin & Orientation Awareness
+`Anim26ClassifyIconPosition(iconFrame, containerBounds)` converts the icon rect inside the active oriented switcher bounds (`switcherViewBounds` / `containerViewBounds` / `view.bounds`) into:
+- Normalized point `I = (u_icon, v_icon) ∈ [0, 1]^2`
+- Signed center displacement `(dx, dy) ∈ [-1, 1]^2` and unit vector `dHat = (hx, hy)`
+- Continuous directional ramp `directionalWeight = clamp(||D|| / 0.22, 0, 1)`
+- Individual edge distances and edge-leading weights (`left`, `right`, `top`, `bottom`)
 
-`Anim26NormalizedOriginForRectInBounds` computes the normalized vector `(dx, dy)` in `[-1, 1] x [-1, 1]` from the app icon's frame (`iconImageFrameForAppLayout:` / `homeScreenIconFrameForAppLayout:`) relative to `switcherVC.view.bounds` in the active interface orientation.
-- Icons in the bottom Dock (`dy > 0`) pitch forward/upward as they lift off the glass.
-- Icons on the left (`dx < 0`) or right (`dx > 0`) bank subtly along the Y-axis as they sweep toward center.
-- When no icon frame is available (Spotlight, App Library, Notification, physical Home button center-zoom), a natural bottom-center origin `(0.0, 0.35)` is used.
-- Split View / Slide Over transitions (`spaceConfiguration > 1` or `floatingConfiguration > 0`) and App Switcher transitions are dampened (`splitViewTiltScale = 0.45`, switcher `0.68`).
+When `iconFrame` is empty or unavailable (Spotlight, App Library, offscreen page), `hasValidIconFrame = NO` and the system falls back smoothly to symmetric center deformation without fabricating coordinates.
 
-## 3. Interruption Continuity & Cleanup
+## 3. Directional Deformation Model (`Anim26DeformationGeometry`)
 
-- If an opening animation is interrupted mid-flight by a close (or vice versa), `transitionDidEndWithTransitionContext:` clears only the pending armed flag—not the live `CAAnimation`s.
-- `Anim26SamplePresentationState` reads `pageLayer.presentationLayer.transform` (`atan2(m23, m33)` and `atan2(-m13, sqrt(m23^2 + m33^2))`, `m43`) and seeds the reverse curve's `startValue`, eliminating abrupt snaps.
-- `Anim26CleanupDelegate` uses a per-layer monotonic generation counter (`kAnim26LayerGenerationKey`) so an expired animation callback never restores `sublayerTransform` while a newer transition is active.
-- `-[SBFluidSwitcherItemContainer prepareForReuse]` performs immediate cleanup before container recycling.
+Instead of rotating a rigid rectangle around its center, `Anim26DeformationGeometry` drives three coordinated GPU-composited mechanisms on `SBAppSwitcherPageView.layer`:
 
-## 4. Defensive Runtime Guards
+1. **`CAMeshTransform` (`7x7` vertices / `36` quad faces, `kCADepthNormalizationNone`):**
+   - Computes continuous directional proximity `prox(P) ∈ [0, 1]` from trailing edge (`0`) to leading edge (`1`) via exact bounding-box projection along `dHat` (blended smoothly with radial distance near center).
+   - **Transverse Funnel Pinch:** `pinchFraction = k * (0.04 + 0.44 * prox^1.45 * wDir + ...)` pulls vertices toward the icon's line along `nHat = (-hy, hx)`, narrowing the leading edge up to ~48% while the trailing edge remains broad and follows behind.
+   - **Axial Contraction Wave:** Shifts interior rows smoothly toward the leading edge (`0.105 * sin(π * prox) + 0.075 * (1 - prox)`), producing a curved funnel without triangle folding or exceeding `[0, 1]^2` bounds (zero clipping).
+2. **Non-Uniform Scaling & Directional Translation:**
+   - Independent `transform.scale.x` and `transform.scale.y` squeeze the transverse axis relative to the travel axis in Landscape and Portrait, while diagonal corners contract along both axes smoothly.
+   - Directional `transform.translation.x` and `transform.translation.y` pull the leading edge toward the icon.
+3. **Complementary 3D Perspective:**
+   - Parent `sublayerTransform.m34` + subtle `transform.rotation.x` / `transform.rotation.y` / `transform.translation.z` enhance depth without overpowering the deformation.
 
-- **Process guard:** `%ctor` exits immediately unless `bundleIdentifier` is `com.apple.springboard`.
-- **Class/Selector checks:** All SpringBoard private classes and selectors are verified via `NSClassFromString` and `respondsToSelector:` / `instancesRespondToSelector:`.
-- **Ivar access:** `_pageView` and `_visibleItemContainers` are resolved via `class_getInstanceVariable` + `object_getIvar` (with subview-hierarchy fallback for `SBAppSwitcherPageView`) rather than exception-prone KVC.
-- **Accessibility & Interactive Gestures:** Animations are skipped when Reduce Motion is enabled or when `layoutContext.activeGesture != nil` (interactive pinch/swipe tracking).
+## 4. Opening / Closing Symmetry & Interruption Safety
+
+- **Closing:** Accelerates from `0` to peak deformation `1.0` at `t = 0.44` as the window funnels into the icon, then relaxes cleanly to `0.0` at `t = 1.0` as the card crossfades into the flat icon.
+- **Opening:** Evaluates the reverse expansion curve (`0.38 -> 1.0` at `t = 0.22`, then critically-damped un-squeeze to `0.0` at `t = 1.0`).
+- **Cleanup:** `Anim26CleanupDelegate` uses a per-layer monotonic generation counter to clear `meshTransform = nil` and restore `parent.sublayerTransform` once all animations finish, and `-[SBFluidSwitcherItemContainer prepareForReuse]` cleans up immediately on cell recycling.

@@ -1,9 +1,9 @@
 # Known Issues & Hardware Verification Scope (`26Anim`)
 
-## 1. Pending Physical Device Testing (iPad Air 2, iPadOS 15.8.6)
-While `Anim26` compiles cleanly for `arm64` (`minos 15.0`, rootless `/var/jb`, ad-hoc signed) and passes all 121 host-side Core Animation / math unit assertions, **SpringBoard hook execution and visual behavior have NOT yet been tested on physical iPad hardware**:
-- Exact visual feel (tilt angle magnitude, duration alignment with iPadOS 15.8.6 `SBFFluidBehaviorSettings`, and 60 Hz pacing on Apple A8X) requires live inspection on the iPad Air 2 (`J81`) and may benefit from tuning constants in `src/Anim26Config.m`.
-- Behavior of `_layoutVisibleItemsWithBehaviorMode:completion:` vs fallback `transitionDidBeginWithTransitionContext:` on iPadOS 15.8.6 specifically needs live verification (both paths are implemented safely with `instancesRespondToSelector:` guards).
+## 1. Reference Footage & Pending Physical Device Testing (iPad Air 2, iPadOS 15.8.6)
+While `Anim26 v0.3.0` compiles cleanly for `arm64` (`minos 15.0`, rootless `/var/jb`, ad-hoc signed) and passes all **1381/1381** host-side QuartzCore/Foundation unit assertions (`CAMeshTransform` grid monotonicity, non-clipping `[0, 1]^2` bounds, 8-direction leading-edge narrowing, and interruption cleanup), **v0.3.0 has NOT yet been visually verified on the physical iPad Air 2**, and **no genuine iPadOS 26/27 reference video recordings are present in the workspace**:
+- Exact visual fidelity against Apple's iPadOS 26/27 curve timing and `CAMeshTransform` deformation intensity requires live testing on the iPad Air 2 (`J81`) and comparison against genuine iPadOS 26/27 screen recordings.
+- On-device runtime support of `CALayer.meshTransform` (`CAMeshTransform`) inside SpringBoard's `SBAppSwitcherPageView` subtree (`CALayerHost` remote app portals) on iPadOS 15.8.6 specifically needs physical verification; if any sublayer interaction occurs, `Anim26SupportsMeshTransform()` can be toggled or non-uniform `scale.x`/`scale.y` + translation fallback used cleanly.
 
 ## 2. Interactive Gesture Transitions (4/5-Finger Pinch & Bottom-Bar Swipe)
 - By design, `Anim26AnalyzeTransition` skips timed keyframe animations while `layoutContext.activeGesture != nil` so 1:1 finger tracking is never fought by a fixed-duration animation.

@@ -1,17 +1,20 @@
 # 26Anim (`com.khushcodes.26anim`)
 
-An iPadOS 26/27-inspired SpringBoard application launch and dismissal animation tweak built natively for **iPadOS 15.8.6** on **iPad Air 2 (`J81`, `arm64`)** running **Dopamine (Rootless)** and **ElleKit**.
+A native SpringBoard app launch and dismissal animation tweak for **iPadOS 15.8.6** on **iPad Air 2 (`J81`, `arm64`, Dopamine Rootless, ElleKit)** that reconstructs directional window contraction/expansion using QuartzCore `CAMeshTransform` (`6x6` grid deformation), non-uniform axial/transverse scaling, directional leading-edge translation, and complementary 3D perspective.
 
-## Features
+## Key Capabilities
 
-- **Native SpringBoard Integration:** Hooks directly into `SBFluidSwitcherViewController` and `SBFluidSwitcherItemContainer` transitions without external floating windows, fake Home Screens, or background animation daemons.
-- **iPadOS 26/27-Inspired 3D Perspective Tilt:** Installs GPU-composited `CATransform3D` perspective (`m34`) and spatial origin-aware pitch/yaw/Z-depth spring-like curves on `SBAppSwitcherPageView`.
-- **Opening & Closing Symmetry:**
-  - Opening lifts and banks the launching app card smoothly from its icon/Dock quadrant (`dx, dy`) and settles cleanly to `0°` (`CATransform3DIdentity`) at full screen.
-  - Closing folds the dismissing app card back toward its destination icon/Dock quadrant before leveling flat into the icon crossfade.
-- **Interruption & Lifecycle Safety:** Samples live `presentationLayer` tilt angles on mid-flight interruptions, skips interactive finger-tracking (`activeGesture != nil`), respects Reduce Motion, dampens multi-app Split View/Slide Over transitions, and cleans up on `prepareForReuse` / generation-guarded completion.
-- **Live Settings Preferences (`Anim26Prefs`):** Adds a **26Anim** pane to iOS Settings (via PreferenceLoader) with live-updating sliders for Animation Speed (`0.25x`–`2.5x`, synchronizing both SpringBoard's zoom speed and 3D tilt duration), Tilt Intensity, Opening/Closing Tilt Degrees, Base Lift Pitch, Perspective Depth (`m34`), Z-Depth Travel, Scale Pop, Split View Tilt Scale, Reset to Defaults, and Respring.
-- **System-Wide Third-Party Compatibility:** Works with all apps automatically via SpringBoard (`com.apple.springboard` filter only).
+- **Directional Window Deformation ([Anim26DeformationGeometry.m](file:///Users/khushcodes/Documents/26Anim/src/Anim26DeformationGeometry.m)):**
+  - Computes continuous proximity-weighted `CAMeshTransform` warps across a `7x7` vertex / `36`-quad grid (`kCADepthNormalizationNone`), narrowing the leading edge toward the exact icon coordinates `(u_icon, v_icon)` while the trailing edge follows smoothly.
+  - Combines mesh deformation with non-uniform `transform.scale.x` / `transform.scale.y`, directional `transform.translation.x` / `transform.translation.y`, and subtle complementary `CATransform3D` (`m34`) perspective.
+  - Keeps all warped vertices strictly inside `[0, 1]^2` to avoid `_killScrollView` clipping and triangle inversion.
+- **Arbitrary Position & Diagonal Interpolation ([Anim26PositionClassifier.m](file:///Users/khushcodes/Documents/26Anim/src/Anim26PositionClassifier.m)):**
+  - Supports Bottom (Dock/bottom row), Top, Left, Right, and all 4 Diagonal Corners (Top-Left, Top-Right, Bottom-Left, Bottom-Right) continuously in both Landscape and Portrait orientations.
+  - Falls back cleanly to radial center contraction when an originating icon frame is unavailable (e.g., Spotlight or App Library).
+- **Geometric Opening & Closing Symmetry ([Anim26OpeningAnimator.m](file:///Users/khushcodes/Documents/26Anim/src/Anim26OpeningAnimator.m), [Anim26ClosingAnimator.m](file:///Users/khushcodes/Documents/26Anim/src/Anim26ClosingAnimator.m)):**
+  - Opening and closing evaluate the same continuous geometry model in reverse directions with `presentationLayer` interruption blending.
+- **Live Settings Controls (`Anim26Prefs.bundle`):**
+  - **Settings -> 26Anim** provides live sliders for **Animation Speed** (`0.25x`–`2.5x`, syncing SpringBoard's `SBFluidSwitcherAnimationSettings` zoom physics and deformation duration), **Window Squeeze & Funnel Deformation**, **Complementary Tilt Intensity**, **Opening/Closing Tilt Degrees**, **Perspective Depth (`m34`)**, **Z-Depth**, **Scale Pop**, **Split View Scale**, **Reset to Defaults**, and **Respring**.
 
 ## Build & Verification Status
 
@@ -19,40 +22,15 @@ An iPadOS 26/27-inspired SpringBoard application launch and dismissal animation 
 | --- | --- | --- |
 | Implemented | Done | Modular Objective-C / Logos under `src/` + `anim26prefs/` |
 | Compiled | Done | `arm64` Mach-O (`minos 15.0`, rootless `/var/jb`, ad-hoc signed via `ldid`) |
-| Static-Tested | Done | `otool`, `nm -u`, `.deb` payload inspection, and 130 macOS QuartzCore/Foundation unit assertions (`tests/Anim26Tests.m`) |
+| Static-Tested | Done | `otool`, `nm -u`, `.deb` payload inspection, and **1381/1381** macOS QuartzCore/Foundation unit assertions (`tests/Anim26Tests.m`) |
 | Simulator-Tested | Not Run | No iPadOS 15.8.6 SpringBoard simulator injection environment on host |
-| Physically Device-Tested | **v0.1.1 Verified / v0.2.0 Ready** | Core open/close animation verified on iPad Air 2 (`J81`, iPadOS 15.8.6); v0.2.0 adds Settings bundle & live reload ready for on-device test |
+| Physically Device-Tested | **v0.3.0 Pending Hardware** | See [TEST_MATRIX.md](file:///Users/khushcodes/Documents/26Anim/TEST_MATRIX.md) for the 18-case physical iPad verification plan |
 
-## Repository Layout
+## Documentation & Artifacts
 
-- `Makefile`, `control`, `Anim26.plist` — Rootless Theos build & packaging configuration
-- `src/Tweak.x` — Logos hooks, `SBFluidSwitcherAnimationSettings` speed scaling, Darwin prefs reload, & SpringBoard process filter
-- `src/Anim26Config.h/.m` — Configurable animation parameters, dictionary loader, and sanitization
-- `src/Anim26TransitionAnalyzer.h/.m` — Transition classification, Reduce Motion/gesture guards, and spatial origin math
-- `src/Anim26LayerState.h/.m` — Safe ivar/subview resolution, `sublayerTransform.m34` management, presentation sampling, and generation-guarded cleanup
-- `src/Anim26OpeningAnimator.h/.m` — Opening launch animation curves and target math
-- `src/Anim26ClosingAnimator.h/.m` — Closing dismissal animation curves and target math
-- `anim26prefs/` — Rootless Settings `PreferenceBundle` (`Anim26Prefs.bundle`) and PreferenceLoader entry (`Anim26Prefs.plist`)
-- `tests/Anim26Tests.m` — Host unit tests for configuration, preference loading, spatial origin, curve continuity, symmetry, and `CALayer` state
-- `packages/com.khushcodes.26anim_0.2.0_iphoneos-arm64.deb` — Release rootless Debian package
-- `INVESTIGATION_REPORT.md` — Phase 1 SpringBoard architecture & SDK investigation
-- `TECHNICAL_ARCHITECTURE.md` — Detailed runtime architecture and math reference
-- `INSTALLATION.md` — Build and installation instructions for Dopamine / Sileo / Zebra
-- `KNOWN_ISSUES.md` — Known limitations and hardware verification checklist
-
-## Quick Build
-
-```zsh
-export THEOS=~/theos
-make clean && make package FINALPACKAGE=1
-```
-
-Unit tests on macOS:
-
-```zsh
-mkdir -p tests/build
-clang -fobjc-arc -Isrc -Wall -Wextra -framework Foundation -framework CoreGraphics -framework QuartzCore \
-  tests/Anim26Tests.m src/Anim26Config.m src/Anim26TransitionAnalyzer.m src/Anim26LayerState.m \
-  src/Anim26OpeningAnimator.m src/Anim26ClosingAnimator.m -o tests/build/anim26_tests
-./tests/build/anim26_tests
-```
+- [com.khushcodes.26anim_0.3.0_iphoneos-arm64.deb](file:///Users/khushcodes/Documents/26Anim/packages/com.khushcodes.26anim_0.3.0_iphoneos-arm64.deb) — Final rootless Debian package
+- [GAP_ANALYSIS.md](file:///Users/khushcodes/Documents/26Anim/GAP_ANALYSIS.md) — Audit of v0.2.0 deficiencies and revision design
+- [TEST_MATRIX.md](file:///Users/khushcodes/Documents/26Anim/TEST_MATRIX.md) — 18-scenario iPad Landscape/Portrait/Dock/Folder/Multitasking test matrix
+- [TECHNICAL_ARCHITECTURE.md](file:///Users/khushcodes/Documents/26Anim/TECHNICAL_ARCHITECTURE.md) — SpringBoard hooks, deformation geometry, and cleanup lifecycle
+- [INSTALLATION.md](file:///Users/khushcodes/Documents/26Anim/INSTALLATION.md) — Rootless installation & safe-mode removal guide
+- [KNOWN_ISSUES.md](file:///Users/khushcodes/Documents/26Anim/KNOWN_ISSUES.md) — Reference footage limitation & hardware notes
