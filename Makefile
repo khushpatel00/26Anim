@@ -13,6 +13,7 @@ TWEAK_NAME = Anim26
 Anim26_FILES = \
 	src/Tweak.x \
 	src/Anim26Config.m \
+	src/Anim26PositionClassifier.m \
 	src/Anim26TransitionAnalyzer.m \
 	src/Anim26LayerState.m \
 	src/Anim26OpeningAnimator.m \

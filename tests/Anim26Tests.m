@@ -6,6 +6,7 @@
 #import <stdio.h>
 
 #import "Anim26Config.h"
+#import "Anim26PositionClassifier.h"
 #import "Anim26TransitionAnalyzer.h"
 #import "Anim26LayerState.h"
 #import "Anim26OpeningAnimator.h"
@@ -83,13 +84,46 @@ static int test_transition_classification_and_origin(void) {
     BOOL valid = NO;
     CGPoint fallback = Anim26NormalizedOriginForRectInBounds(CGRectZero, ipadLandscape, &valid);
     CHECK(valid == NO);
-    CHECK(fallback.y > 0.0);
+    CHECK_NEAR(fallback.x, 0.0, 1e-6);
+    CHECK_NEAR(fallback.y, 0.0, 1e-6);
 
-    // Top-left icon
-    CGPoint topLeft = Anim26NormalizedOriginForRectInBounds(CGRectMake(40, 40, 64, 64), ipadLandscape, &valid);
-    CHECK(valid == YES);
-    CHECK(topLeft.x < -0.5);
-    CHECK(topLeft.y < -0.5);
+    // Exhaustive 8-direction + center classification checks across Landscape & Portrait
+    Anim26PositionClassification pCenter = Anim26ClassifyIconPosition(CGRectMake(480, 352, 64, 64), ipadLandscape);
+    CHECK(pCenter.hasValidIconFrame == YES);
+    CHECK(pCenter.primaryDirection == Anim26PrimaryDirectionCenter);
+
+    Anim26PositionClassification pBottomDock = Anim26ClassifyIconPosition(CGRectMake(480, 690, 64, 64), ipadLandscape);
+    CHECK(pBottomDock.primaryDirection == Anim26PrimaryDirectionBottom);
+    CHECK(pBottomDock.bottomEdgeWeight > 0.7);
+    CHECK(pBottomDock.distanceFromBottom < 0.1);
+
+    Anim26PositionClassification pTop = Anim26ClassifyIconPosition(CGRectMake(480, 40, 64, 64), ipadLandscape);
+    CHECK(pTop.primaryDirection == Anim26PrimaryDirectionTop);
+    CHECK(pTop.topEdgeWeight > 0.7);
+
+    Anim26PositionClassification pLeft = Anim26ClassifyIconPosition(CGRectMake(40, 352, 64, 64), ipadLandscape);
+    CHECK(pLeft.primaryDirection == Anim26PrimaryDirectionLeft);
+    CHECK(pLeft.leftEdgeWeight > 0.7);
+
+    Anim26PositionClassification pRight = Anim26ClassifyIconPosition(CGRectMake(920, 352, 64, 64), ipadLandscape);
+    CHECK(pRight.primaryDirection == Anim26PrimaryDirectionRight);
+    CHECK(pRight.rightEdgeWeight > 0.7);
+
+    Anim26PositionClassification pTL = Anim26ClassifyIconPosition(CGRectMake(40, 40, 64, 64), ipadLandscape);
+    CHECK(pTL.primaryDirection == Anim26PrimaryDirectionTopLeft);
+    CHECK(pTL.leftEdgeWeight > 0.7 && pTL.topEdgeWeight > 0.7);
+
+    Anim26PositionClassification pTR = Anim26ClassifyIconPosition(CGRectMake(920, 40, 64, 64), ipadLandscape);
+    CHECK(pTR.primaryDirection == Anim26PrimaryDirectionTopRight);
+    CHECK(pTR.rightEdgeWeight > 0.7 && pTR.topEdgeWeight > 0.7);
+
+    Anim26PositionClassification pBL = Anim26ClassifyIconPosition(CGRectMake(40, 670, 64, 64), ipadLandscape);
+    CHECK(pBL.primaryDirection == Anim26PrimaryDirectionBottomLeft);
+    CHECK(pBL.leftEdgeWeight > 0.7 && pBL.bottomEdgeWeight > 0.7);
+
+    Anim26PositionClassification pBR = Anim26ClassifyIconPosition(CGRectMake(920, 670, 64, 64), ipadLandscape);
+    CHECK(pBR.primaryDirection == Anim26PrimaryDirectionBottomRight);
+    CHECK(pBR.rightEdgeWeight > 0.7 && pBR.bottomEdgeWeight > 0.7);
 
     // Dock bottom-right icon in Portrait
     CGPoint dockRight = Anim26NormalizedOriginForRectInBounds(CGRectMake(680, 920, 64, 64), ipadPortrait, &valid);

@@ -67,6 +67,8 @@ typedef NS_ENUM(NSInteger, SBUnlockedEnvironmentMode) {
 - (struct CGRect)homeScreenIconFrameForAppLayout:(SBAppLayout *)appLayout;
 - (struct CGRect)iconImageFrameForAppLayout:(SBAppLayout *)appLayout;
 - (long long)switcherInterfaceOrientation;
+- (struct CGRect)switcherViewBounds;
+- (struct CGRect)containerViewBounds;
 - (bool)isReduceMotionEnabled;
 @end
 

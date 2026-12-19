@@ -1,6 +1,7 @@
 #ifndef ANIM26_TRANSITION_ANALYZER_H
 #define ANIM26_TRANSITION_ANALYZER_H
 
+#import "Anim26PositionClassifier.h"
 #import <CoreGraphics/CoreGraphics.h>
 #import <Foundation/Foundation.h>
 
@@ -18,7 +19,8 @@ typedef NS_ENUM(NSInteger, Anim26TransitionDirection) {
 
 typedef struct {
     Anim26TransitionDirection direction;
-    CGPoint normalizedOrigin; // (dx, dy) in [-1, 1] relative to container center
+    Anim26PositionClassification position;
+    CGPoint normalizedOrigin; // Alias for position.centerDisplacement for backward compatibility
     BOOL isFromSwitcher;
     BOOL isSplitOrMultiApp;
     BOOL hasValidIconFrame;
