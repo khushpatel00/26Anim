@@ -57,17 +57,12 @@ static const NSUInteger kAnim26OpenSampleCount = 32;
     return peakBoost * s * (0.65 + 0.35 * tail);
 }
 
-+ (void)animateOpeningForPageView:(UIView *)pageView
-                       descriptor:(Anim26TransitionDescriptor)descriptor
-                           config:(Anim26Config)config {
-    if (!pageView || !config.enabled) return;
-    CALayer *pageLayer = pageView.layer;
-    if (!pageLayer) return;
++ (void)animateOpeningForLayer:(CALayer *)pageLayer
+                    descriptor:(Anim26TransitionDescriptor)descriptor
+                        config:(Anim26Config)config {
+    if (!pageLayer || !config.enabled) return;
 
     Anim26PresentationSample sample = Anim26SamplePresentationState(pageLayer);
-    Anim26ClearAnimationsAndPerspectiveForPageView(pageView);
-    Anim26EnsurePerspectiveOnParentOfLayer(pageLayer, config.perspectiveDistance);
-
     Anim26OpeningTargets targets = [self targetsForDescriptor:descriptor config:config];
 
     CGFloat startPitch = (fabs(sample.pitchX) > 1e-4) ? sample.pitchX : (targets.targetPeakPitchX * 0.18);
@@ -87,14 +82,22 @@ static const NSUInteger kAnim26OpenSampleCount = 32;
         [scaleValues addObject:@([self evaluateScalePulseAtProgress:t peakBoost:targets.targetPeakScaleBoost])];
     }
 
-    [pageLayer addAnimation:Anim26BuildAdditiveKeyframeAnimation(@"transform.rotation.x", targets.duration, pitchValues)
-                     forKey:kAnim26PitchAnimationKey];
-    [pageLayer addAnimation:Anim26BuildAdditiveKeyframeAnimation(@"transform.rotation.y", targets.duration, yawValues)
-                     forKey:kAnim26YawAnimationKey];
-    [pageLayer addAnimation:Anim26BuildAdditiveKeyframeAnimation(@"transform.translation.z", targets.duration, zValues)
-                     forKey:kAnim26ZOffsetAnimationKey];
-    [pageLayer addAnimation:Anim26BuildAdditiveKeyframeAnimation(@"transform.scale", targets.duration, scaleValues)
-                     forKey:kAnim26ScaleAnimationKey];
+    Anim26AttachAnimationsToLayer(
+        pageLayer,
+        config.perspectiveDistance,
+        Anim26BuildAdditiveKeyframeAnimation(@"transform.rotation.x", targets.duration, pitchValues),
+        Anim26BuildAdditiveKeyframeAnimation(@"transform.rotation.y", targets.duration, yawValues),
+        Anim26BuildAdditiveKeyframeAnimation(@"transform.translation.z", targets.duration, zValues),
+        Anim26BuildAdditiveKeyframeAnimation(@"transform.scale", targets.duration, scaleValues));
 }
+
+#if TARGET_OS_IPHONE
++ (void)animateOpeningForPageView:(UIView *)pageView
+                       descriptor:(Anim26TransitionDescriptor)descriptor
+                           config:(Anim26Config)config {
+    if (!pageView) return;
+    [self animateOpeningForLayer:pageView.layer descriptor:descriptor config:config];
+}
+#endif
 
 @end

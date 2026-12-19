@@ -1,0 +1,216 @@
+#import <Foundation/Foundation.h>
+#import <CoreGraphics/CoreGraphics.h>
+#import <QuartzCore/QuartzCore.h>
+#import <assert.h>
+#import <math.h>
+#import <stdio.h>
+
+#import "Anim26Config.h"
+#import "Anim26TransitionAnalyzer.h"
+#import "Anim26LayerState.h"
+#import "Anim26OpeningAnimator.h"
+#import "Anim26ClosingAnimator.h"
+
+static int gAssertionsRun = 0;
+
+#define CHECK(cond) do { \
+    gAssertionsRun++; \
+    if (!(cond)) { \
+        fprintf(stderr, "FAIL [%s:%d]: %s\n", __FILE__, __LINE__, #cond); \
+        return 1; \
+    } \
+} while (0)
+
+#define CHECK_NEAR(a, b, eps) CHECK(fabs((double)(a) - (double)(b)) <= (double)(eps))
+
+static int test_config_sanitization(void) {
+    Anim26Config def = Anim26DefaultConfig();
+    CHECK(def.enabled == YES);
+    CHECK(def.perspectiveDistance > 500.0);
+    CHECK(def.openDuration > 0.2 && def.openDuration < 1.0);
+    CHECK(def.closeDuration > 0.2 && def.closeDuration < 1.0);
+
+    Anim26Config wild = def;
+    wild.perspectiveDistance = 10.0;
+    wild.openMaxPitchRadians = 5.0;
+    wild.closeMaxYawRadians = -2.0;
+    wild.openDuration = 99.0;
+    wild.splitViewTiltScale = 3.0;
+    Anim26Config clamped = Anim26SanitizedConfig(wild);
+    CHECK(clamped.perspectiveDistance >= 450.0);
+    CHECK(clamped.openMaxPitchRadians <= 0.4);
+    CHECK(clamped.closeMaxYawRadians >= 0.0);
+    CHECK(clamped.openDuration <= 1.25);
+    CHECK(clamped.splitViewTiltScale <= 1.0);
+    return 0;
+}
+
+static int test_transition_classification_and_origin(void) {
+    CHECK(Anim26ClassifyEnvironmentModes(1, 3) == Anim26TransitionDirectionOpening);
+    CHECK(Anim26ClassifyEnvironmentModes(2, 3) == Anim26TransitionDirectionOpening);
+    CHECK(Anim26ClassifyEnvironmentModes(3, 1) == Anim26TransitionDirectionClosing);
+    CHECK(Anim26ClassifyEnvironmentModes(3, 2) == Anim26TransitionDirectionClosing);
+    CHECK(Anim26ClassifyEnvironmentModes(1, 2) == Anim26TransitionDirectionNone);
+    CHECK(Anim26ClassifyEnvironmentModes(3, 3) == Anim26TransitionDirectionNone);
+    CHECK(Anim26ClassifyEnvironmentModes(0, 0) == Anim26TransitionDirectionNone);
+
+    CGRect ipadLandscape = CGRectMake(0, 0, 1024, 768);
+    CGRect ipadPortrait = CGRectMake(0, 0, 768, 1024);
+
+    BOOL valid = NO;
+    CGPoint fallback = Anim26NormalizedOriginForRectInBounds(CGRectZero, ipadLandscape, &valid);
+    CHECK(valid == NO);
+    CHECK(fallback.y > 0.0);
+
+    // Top-left icon
+    CGPoint topLeft = Anim26NormalizedOriginForRectInBounds(CGRectMake(40, 40, 64, 64), ipadLandscape, &valid);
+    CHECK(valid == YES);
+    CHECK(topLeft.x < -0.5);
+    CHECK(topLeft.y < -0.5);
+
+    // Dock bottom-right icon in Portrait
+    CGPoint dockRight = Anim26NormalizedOriginForRectInBounds(CGRectMake(680, 920, 64, 64), ipadPortrait, &valid);
+    CHECK(valid == YES);
+    CHECK(dockRight.x > 0.5);
+    CHECK(dockRight.y > 0.7);
+    return 0;
+}
+
+static int test_opening_curve_and_targets(void) {
+    Anim26Config cfg = Anim26DefaultConfig();
+    Anim26TransitionDescriptor leftDock = {
+        .direction = Anim26TransitionDirectionOpening,
+        .normalizedOrigin = CGPointMake(-0.8, 0.85),
+        .isFromSwitcher = NO,
+        .isSplitOrMultiApp = NO,
+        .hasValidIconFrame = YES,
+    };
+    Anim26TransitionDescriptor rightDock = leftDock;
+    rightDock.normalizedOrigin = CGPointMake(0.8, 0.85);
+
+    Anim26OpeningTargets tL = [Anim26OpeningAnimator targetsForDescriptor:leftDock config:cfg];
+    Anim26OpeningTargets tR = [Anim26OpeningAnimator targetsForDescriptor:rightDock config:cfg];
+    CHECK_NEAR(tL.targetPeakPitchX, tR.targetPeakPitchX, 1e-6);
+    CHECK_NEAR(tL.targetPeakYawY, -tR.targetPeakYawY, 1e-6);
+    CHECK(tL.targetPeakYawY > 0.0);
+    CHECK(tL.targetPeakPitchX > 0.0);
+
+    Anim26TransitionDescriptor splitDesc = leftDock;
+    splitDesc.isSplitOrMultiApp = YES;
+    Anim26OpeningTargets tSplit = [Anim26OpeningAnimator targetsForDescriptor:splitDesc config:cfg];
+    CHECK(fabs(tSplit.targetPeakPitchX) < fabs(tL.targetPeakPitchX));
+
+    // Curve properties: starts at startValue, peaks smoothly, ends at exact 0.0
+    CGFloat startVal = 0.03;
+    CGFloat peakVal = tL.targetPeakPitchX;
+    CHECK_NEAR([Anim26OpeningAnimator evaluateOpeningCurveAtProgress:0.0 startValue:startVal peakValue:peakVal], startVal, 1e-6);
+    CHECK_NEAR([Anim26OpeningAnimator evaluateOpeningCurveAtProgress:1.0 startValue:startVal peakValue:peakVal], 0.0, 1e-9);
+    CHECK_NEAR([Anim26OpeningAnimator evaluateScalePulseAtProgress:0.0 peakBoost:0.02], 0.0, 1e-9);
+    CHECK_NEAR([Anim26OpeningAnimator evaluateScalePulseAtProgress:1.0 peakBoost:0.02], 0.0, 1e-9);
+
+    CGFloat prev = startVal;
+    for (int i = 1; i <= 32; i++) {
+        CGFloat t = (CGFloat)i / 32.0;
+        CGFloat v = [Anim26OpeningAnimator evaluateOpeningCurveAtProgress:t startValue:startVal peakValue:peakVal];
+        CHECK(!isnan(v) && !isinf(v));
+        CHECK(fabs(v - prev) < 0.06); // smooth step-to-step change
+        prev = v;
+    }
+    CHECK_NEAR(prev, 0.0, 1e-9);
+    return 0;
+}
+
+static int test_closing_curve_and_symmetry(void) {
+    Anim26Config cfg = Anim26DefaultConfig();
+    Anim26TransitionDescriptor desc = {
+        .direction = Anim26TransitionDirectionClosing,
+        .normalizedOrigin = CGPointMake(-0.7, 0.8),
+        .isFromSwitcher = NO,
+        .isSplitOrMultiApp = NO,
+        .hasValidIconFrame = YES,
+    };
+
+    Anim26ClosingTargets closeTargets = [Anim26ClosingAnimator targetsForDescriptor:desc config:cfg];
+    Anim26OpeningTargets openTargets = [Anim26OpeningAnimator targetsForDescriptor:desc config:cfg];
+
+    // Same spatial sign axes for intuitive open/close visual symmetry
+    CHECK((closeTargets.targetPeakPitchX > 0) == (openTargets.targetPeakPitchX > 0));
+    CHECK((closeTargets.targetPeakYawY > 0) == (openTargets.targetPeakYawY > 0));
+    CHECK(closeTargets.targetPeakZOffset < 0.0);
+    CHECK(closeTargets.targetPeakScaleDip < 0.0);
+
+    // Mid-flight interruption continuity: startValue = -0.09 -> smoothly sweeps to peak and settles at 0.0
+    CGFloat interruptedStart = -0.09;
+    CHECK_NEAR([Anim26ClosingAnimator evaluateClosingCurveAtProgress:0.0 startValue:interruptedStart peakValue:closeTargets.targetPeakPitchX], interruptedStart, 1e-6);
+    CHECK_NEAR([Anim26ClosingAnimator evaluateClosingCurveAtProgress:1.0 startValue:interruptedStart peakValue:closeTargets.targetPeakPitchX], 0.0, 1e-9);
+    CHECK_NEAR([Anim26ClosingAnimator evaluateScaleDipAtProgress:0.0 peakDip:closeTargets.targetPeakScaleDip], 0.0, 1e-9);
+    CHECK_NEAR([Anim26ClosingAnimator evaluateScaleDipAtProgress:1.0 peakDip:closeTargets.targetPeakScaleDip], 0.0, 1e-9);
+    return 0;
+}
+
+static int test_quartzcore_layer_state_and_attachments(void) {
+    CALayer *parent = [CALayer layer];
+    CALayer *pageLayer = [CALayer layer];
+    [parent addSublayer:pageLayer];
+
+    CATransform3D originalParent = CATransform3DMakeTranslation(10.0, 20.0, 0.0);
+    parent.sublayerTransform = originalParent;
+
+    Anim26Config cfg = Anim26DefaultConfig();
+    Anim26TransitionDescriptor openDesc = {
+        .direction = Anim26TransitionDirectionOpening,
+        .normalizedOrigin = CGPointMake(0.6, 0.8),
+        .isFromSwitcher = NO,
+        .isSplitOrMultiApp = NO,
+        .hasValidIconFrame = YES,
+    };
+
+    [Anim26OpeningAnimator animateOpeningForLayer:pageLayer descriptor:openDesc config:cfg];
+    CHECK(fabs(parent.sublayerTransform.m34 - (-1.0 / cfg.perspectiveDistance)) < 1e-6);
+    CHECK([pageLayer animationForKey:kAnim26PitchAnimationKey] != nil);
+    CHECK([pageLayer animationForKey:kAnim26YawAnimationKey] != nil);
+    CHECK([pageLayer animationForKey:kAnim26ZOffsetAnimationKey] != nil);
+    CHECK([pageLayer animationForKey:kAnim26ScaleAnimationKey] != nil);
+
+    CAKeyframeAnimation *pitch = (CAKeyframeAnimation *)[pageLayer animationForKey:kAnim26PitchAnimationKey];
+    CHECK(pitch.additive == YES);
+    CHECK_NEAR([pitch.values.lastObject doubleValue], 0.0, 1e-9);
+
+    // Reverse immediately to Closing
+    Anim26TransitionDescriptor closeDesc = openDesc;
+    closeDesc.direction = Anim26TransitionDirectionClosing;
+    [Anim26ClosingAnimator animateClosingForLayer:pageLayer descriptor:closeDesc config:cfg];
+    CHECK(fabs(parent.sublayerTransform.m34 - (-1.0 / cfg.perspectiveDistance)) < 1e-6);
+    CHECK([pageLayer animationForKey:kAnim26PitchAnimationKey] != nil);
+    CAKeyframeAnimation *closePitch = (CAKeyframeAnimation *)[pageLayer animationForKey:kAnim26PitchAnimationKey];
+    CHECK_NEAR([closePitch.values.lastObject doubleValue], 0.0, 1e-9);
+
+    // Cleanup restores exact original parent sublayerTransform
+    Anim26ClearAnimationsAndPerspectiveForLayer(pageLayer);
+    CHECK([pageLayer animationForKey:kAnim26PitchAnimationKey] == nil);
+    CHECK(CATransform3DEqualToTransform(parent.sublayerTransform, originalParent));
+
+    // Verify rotation sign extraction matches QuartzCore CATransform3DMakeRotation
+    CALayer *rotLayer = [CALayer layer];
+    CATransform3D rx = CATransform3DMakeRotation(0.12, 1.0, 0.0, 0.0);
+    CATransform3D ry = CATransform3DMakeRotation(-0.08, 0.0, 1.0, 0.0);
+    rotLayer.transform = CATransform3DConcat(rx, ry);
+    // In unit test without presentation tree, verify matrix entries directly via presentationLayer fallback nil check
+    Anim26PresentationSample emptySample = Anim26SamplePresentationState(rotLayer);
+    CHECK_NEAR(emptySample.pitchX, 0.0, 1e-6);
+    CHECK_NEAR(atan2(rx.m23, rx.m33), 0.12, 1e-6);
+    CHECK_NEAR(atan2(-ry.m13, ry.m33), -0.08, 1e-6);
+    return 0;
+}
+
+int main(void) {
+    @autoreleasepool {
+        if (test_config_sanitization() != 0) return 1;
+        if (test_transition_classification_and_origin() != 0) return 1;
+        if (test_opening_curve_and_targets() != 0) return 1;
+        if (test_closing_curve_and_symmetry() != 0) return 1;
+        if (test_quartzcore_layer_state_and_attachments() != 0) return 1;
+        printf("PASS: All %d unit assertions passed.\n", gAssertionsRun);
+    }
+    return 0;
+}

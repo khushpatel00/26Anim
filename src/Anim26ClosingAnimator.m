@@ -1,6 +1,5 @@
 #import "Anim26ClosingAnimator.h"
 #import "Anim26LayerState.h"
-#import <QuartzCore/QuartzCore.h>
 #import <math.h>
 
 static const NSUInteger kAnim26CloseSampleCount = 32;
@@ -18,9 +17,6 @@ static const NSUInteger kAnim26CloseSampleCount = 32;
     CGFloat switcherFactor = descriptor.isFromSwitcher ? 0.68 : 1.0;
     CGFloat factor = multiAppFactor * switcherFactor;
 
-    // Symmetric spatial fold-away back toward the icon/dock quadrant:
-    // As the card retreats from full-screen toward its icon, it tilts subtly in the matching
-    // spatial direction and recedes slightly in Z before leveling smoothly into the flat icon.
     CGFloat pitch = (config.closeBasePitchRadians * (dy >= -0.15 ? 1.0 : -0.6)) +
                     (dy * config.closeMaxPitchRadians);
     CGFloat yaw = -dx * config.closeMaxYawRadians;
@@ -40,10 +36,6 @@ static const NSUInteger kAnim26CloseSampleCount = 32;
     if (t <= 0.0) return startValue;
     if (t >= 1.0) return 0.0;
 
-    // Phase 1 (0.0 -> 0.42): smooth acceleration from startValue (0 or live interrupted angle)
-    // into peak spatial fold-away tilt as the card detaches from full screen.
-    // Phase 2 (0.42 -> 1.0): smooth tuck back toward 0.0 as the card settles into the flat icon
-    // crossfade (prevents any snap on icon handoff or animation cleanup).
     const CGFloat peakProgress = 0.42;
     if (t < peakProgress) {
         CGFloat u = t / peakProgress;
@@ -59,17 +51,12 @@ static const NSUInteger kAnim26CloseSampleCount = 32;
     return peakDip * sin((CGFloat)M_PI * pow(t, 0.85));
 }
 
-+ (void)animateClosingForPageView:(UIView *)pageView
-                       descriptor:(Anim26TransitionDescriptor)descriptor
-                           config:(Anim26Config)config {
-    if (!pageView || !config.enabled) return;
-    CALayer *pageLayer = pageView.layer;
-    if (!pageLayer) return;
++ (void)animateClosingForLayer:(CALayer *)pageLayer
+                    descriptor:(Anim26TransitionDescriptor)descriptor
+                        config:(Anim26Config)config {
+    if (!pageLayer || !config.enabled) return;
 
     Anim26PresentationSample sample = Anim26SamplePresentationState(pageLayer);
-    Anim26ClearAnimationsAndPerspectiveForPageView(pageView);
-    Anim26EnsurePerspectiveOnParentOfLayer(pageLayer, config.perspectiveDistance);
-
     Anim26ClosingTargets targets = [self targetsForDescriptor:descriptor config:config];
 
     CGFloat startPitch = (fabs(sample.pitchX) > 1e-4) ? sample.pitchX : 0.0;
@@ -89,14 +76,22 @@ static const NSUInteger kAnim26CloseSampleCount = 32;
         [scaleValues addObject:@([self evaluateScaleDipAtProgress:t peakDip:targets.targetPeakScaleDip])];
     }
 
-    [pageLayer addAnimation:Anim26BuildAdditiveKeyframeAnimation(@"transform.rotation.x", targets.duration, pitchValues)
-                     forKey:kAnim26PitchAnimationKey];
-    [pageLayer addAnimation:Anim26BuildAdditiveKeyframeAnimation(@"transform.rotation.y", targets.duration, yawValues)
-                     forKey:kAnim26YawAnimationKey];
-    [pageLayer addAnimation:Anim26BuildAdditiveKeyframeAnimation(@"transform.translation.z", targets.duration, zValues)
-                     forKey:kAnim26ZOffsetAnimationKey];
-    [pageLayer addAnimation:Anim26BuildAdditiveKeyframeAnimation(@"transform.scale", targets.duration, scaleValues)
-                     forKey:kAnim26ScaleAnimationKey];
+    Anim26AttachAnimationsToLayer(
+        pageLayer,
+        config.perspectiveDistance,
+        Anim26BuildAdditiveKeyframeAnimation(@"transform.rotation.x", targets.duration, pitchValues),
+        Anim26BuildAdditiveKeyframeAnimation(@"transform.rotation.y", targets.duration, yawValues),
+        Anim26BuildAdditiveKeyframeAnimation(@"transform.translation.z", targets.duration, zValues),
+        Anim26BuildAdditiveKeyframeAnimation(@"transform.scale", targets.duration, scaleValues));
 }
+
+#if TARGET_OS_IPHONE
++ (void)animateClosingForPageView:(UIView *)pageView
+                       descriptor:(Anim26TransitionDescriptor)descriptor
+                           config:(Anim26Config)config {
+    if (!pageView) return;
+    [self animateClosingForLayer:pageView.layer descriptor:descriptor config:config];
+}
+#endif
 
 @end

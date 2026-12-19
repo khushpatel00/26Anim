@@ -1,17 +1,17 @@
 #import "Anim26TransitionAnalyzer.h"
+#if TARGET_OS_IPHONE
 #import "Anim26SpringBoardInterfaces.h"
 #import <UIKit/UIKit.h>
+#endif
 
 Anim26TransitionDirection Anim26ClassifyEnvironmentModes(long long fromMode, long long toMode) {
     // Entering Application (3) from Home Screen (1) or App Switcher (2).
-    if (toMode == SBUnlockedEnvironmentModeApplication &&
-        (fromMode == SBUnlockedEnvironmentModeHomeScreen || fromMode == SBUnlockedEnvironmentModeSwitcher)) {
+    if (toMode == 3 && (fromMode == 1 || fromMode == 2)) {
         return Anim26TransitionDirectionOpening;
     }
 
     // Leaving Application (3) to Home Screen (1) or App Switcher (2).
-    if (fromMode == SBUnlockedEnvironmentModeApplication &&
-        (toMode == SBUnlockedEnvironmentModeHomeScreen || toMode == SBUnlockedEnvironmentModeSwitcher)) {
+    if (fromMode == 3 && (toMode == 1 || toMode == 2)) {
         return Anim26TransitionDirectionClosing;
     }
 
@@ -28,7 +28,6 @@ CGPoint Anim26NormalizedOriginForRectInBounds(CGRect iconFrame, CGRect container
     if (CGRectIsNull(iconFrame) || CGRectIsEmpty(iconFrame) ||
         CGRectEqualToRect(iconFrame, CGRectZero)) {
         if (outValid) *outValid = NO;
-        // Center-bottom fallback (feels natural for Spotlight / center zoom / Home button).
         return CGPointMake(0.0, 0.35);
     }
 
@@ -52,6 +51,7 @@ CGPoint Anim26NormalizedOriginForRectInBounds(CGRect iconFrame, CGRect container
     return CGPointMake(dx, dy);
 }
 
+#if TARGET_OS_IPHONE
 Anim26TransitionDescriptor Anim26AnalyzeTransition(
     SBFluidSwitcherViewController *switcherVC,
     SBMainDisplayLayoutState *fromState,
@@ -75,6 +75,15 @@ Anim26TransitionDescriptor Anim26AnalyzeTransition(
         return desc;
     }
 
+    // Do not inject timed tilt animations while an interactive pan/pinch gesture is still tracking.
+    if ([switcherVC respondsToSelector:@selector(layoutContext)]) {
+        SBFluidSwitcherLayoutContext *layoutContext = switcherVC.layoutContext;
+        if (layoutContext && [layoutContext respondsToSelector:@selector(activeGesture)] &&
+            layoutContext.activeGesture != nil) {
+            return desc;
+        }
+    }
+
     long long fromMode = [fromState respondsToSelector:@selector(unlockedEnvironmentMode)]
                              ? fromState.unlockedEnvironmentMode
                              : 0;
@@ -89,7 +98,6 @@ Anim26TransitionDescriptor Anim26AnalyzeTransition(
 
     desc.isFromSwitcher = (fromMode == SBUnlockedEnvironmentModeSwitcher || toMode == SBUnlockedEnvironmentModeSwitcher);
 
-    // Space configuration > 1 or floating configuration > 0 indicates Split View / Slide Over on iPad.
     SBMainDisplayLayoutState *appState = (desc.direction == Anim26TransitionDirectionOpening) ? toState : fromState;
     if ([appState respondsToSelector:@selector(spaceConfiguration)] && appState.spaceConfiguration > 1) {
         desc.isSplitOrMultiApp = YES;
@@ -115,3 +123,4 @@ Anim26TransitionDescriptor Anim26AnalyzeTransition(
 
     return desc;
 }
+#endif

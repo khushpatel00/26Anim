@@ -121,7 +121,6 @@ static void Anim26ApplyIfArmed(SBFluidSwitcherViewController *switcherVC) {
 - (void)layoutStateTransitionCoordinator:(id)coordinator transitionDidBeginWithTransitionContext:(id)context {
     Anim26BeginArming(self);
     %orig;
-    // Fallback if _layoutVisibleItemsWithBehaviorMode:completion: was not invoked with animated mode.
     Anim26ApplyIfArmed(self);
     Anim26ArmedTransition *armed = Anim26GetArmedTransition(self);
     if (armed) {
@@ -130,21 +129,10 @@ static void Anim26ApplyIfArmed(SBFluidSwitcherViewController *switcherVC) {
 }
 
 - (void)layoutStateTransitionCoordinator:(id)coordinator transitionDidEndWithTransitionContext:(id)context {
-    SBFluidSwitcherLayoutContext *layoutContext = [self respondsToSelector:@selector(layoutContext)] ? self.layoutContext : nil;
-    SBAppLayout *fromLayout = [layoutContext respondsToSelector:@selector(transitioningFromAppLayout)] ? layoutContext.transitioningFromAppLayout : nil;
-    SBAppLayout *toLayout = [layoutContext respondsToSelector:@selector(transitioningToAppLayout)] ? layoutContext.transitioningToAppLayout : nil;
-
+    // Clear armed state only; let any active CAKeyframeAnimation either settle cleanly to 0.0
+    // (where Anim26CleanupDelegate restores sublayerTransform) or be sampled seamlessly if interrupted.
     Anim26ClearArmedTransition(self);
     %orig;
-
-    if (fromLayout) {
-        UIView *fromPage = Anim26PageViewForItemContainer(Anim26ItemContainerForAppLayout(self, fromLayout));
-        if (fromPage) Anim26ClearAnimationsAndPerspectiveForPageView(fromPage);
-    }
-    if (toLayout && toLayout != fromLayout) {
-        UIView *toPage = Anim26PageViewForItemContainer(Anim26ItemContainerForAppLayout(self, toLayout));
-        if (toPage) Anim26ClearAnimationsAndPerspectiveForPageView(toPage);
-    }
 }
 
 - (void)_cancelInProcessAnimations {
@@ -174,7 +162,6 @@ static void Anim26ApplyIfArmed(SBFluidSwitcherViewController *switcherVC) {
 
 - (void)_layoutVisibleItemsWithBehaviorMode:(long long)mode completion:(id)completion {
     %orig;
-    // Behavior mode 1 is non-animated preparation; modes >= 2 represent animated/interactive layout.
     if (mode != 1) {
         Anim26ApplyIfArmed(self);
     }
