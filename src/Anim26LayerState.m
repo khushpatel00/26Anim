@@ -651,7 +651,7 @@ static void Anim26ExecuteUnifiedOverlayMorph(
     if (iconTarget) {
         Anim26ApplyIconRevealOpacityToLayer(iconTarget.layer, plan.isClosing, remainingDuration, plan.config.iconRevealTiming);
     }
-    if (pageView) {
+    if (pageView && plan.config.unifiedIconMorph) {
         Anim26ApplyPageDissolveOpacityToLayer(pageView.layer, plan.isClosing, remainingDuration, plan.config.iconRevealTiming);
     }
     plan.applied = YES;

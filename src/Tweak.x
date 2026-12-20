@@ -12,6 +12,7 @@ static Anim26Config gConfig;
 static os_log_t gLog;
 static const void *kAnim26ArmedStateKey = &kAnim26ArmedStateKey;
 static const void *kAnim26OriginalResponseKey = &kAnim26OriginalResponseKey;
+static const void *kAnim26OriginalDampingKey = &kAnim26OriginalDampingKey;
 
 @interface Anim26ArmedTransition : NSObject
 @property (nonatomic, assign) BOOL prepared;
@@ -53,35 +54,64 @@ static void Anim26PrefsChangedCallback(CFNotificationCenterRef center,
     });
 }
 
-static SBFFluidBehaviorSettings *Anim26ScaledFluidSettingsWithSpeed(
+static SBFFluidBehaviorSettings *Anim26ScaledFluidSettingsWithSpeedAndDamping(
     SBFFluidBehaviorSettings *settings,
-    double speed) {
+    double speed,
+    double dampingMultiplier) {
     if (!settings) return nil;
-    if (![settings respondsToSelector:@selector(response)] ||
-        ![settings respondsToSelector:@selector(setResponse:)]) {
-        return settings;
+    if ([settings respondsToSelector:@selector(response)] &&
+        [settings respondsToSelector:@selector(setResponse:)]) {
+        NSNumber *orig = objc_getAssociatedObject(settings, kAnim26OriginalResponseKey);
+        if (!orig) {
+            double current = settings.response;
+            if (current > 0.001) {
+                orig = @(current);
+                objc_setAssociatedObject(settings, kAnim26OriginalResponseKey, orig, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+        }
+        if (orig) {
+            double baseResponse = orig.doubleValue;
+            double safeSpeed = (speed < 0.20) ? 0.20 : speed;
+            double targetResponse = baseResponse / safeSpeed;
+            if (fabs(settings.response - targetResponse) > 1e-4) {
+                settings.response = targetResponse;
+            }
+        }
     }
 
-    NSNumber *orig = objc_getAssociatedObject(settings, kAnim26OriginalResponseKey);
-    if (!orig) {
-        double current = settings.response;
-        if (current <= 0.001) return settings;
-        orig = @(current);
-        objc_setAssociatedObject(settings, kAnim26OriginalResponseKey, orig, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-
-    double baseResponse = orig.doubleValue;
-    double safeSpeed = (speed < 0.20) ? 0.20 : speed;
-    double targetResponse = baseResponse / safeSpeed;
-    if (fabs(settings.response - targetResponse) > 1e-4) {
-        settings.response = targetResponse;
+    if ([settings respondsToSelector:@selector(dampingRatio)] &&
+        [settings respondsToSelector:@selector(setDampingRatio:)]) {
+        NSNumber *origDamp = objc_getAssociatedObject(settings, kAnim26OriginalDampingKey);
+        if (!origDamp) {
+            double currentDamp = settings.dampingRatio;
+            if (currentDamp > 0.05) {
+                origDamp = @(currentDamp);
+                objc_setAssociatedObject(settings, kAnim26OriginalDampingKey, origDamp, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+        }
+        if (origDamp) {
+            double safeMult = (dampingMultiplier < 0.45) ? 0.45 : ((dampingMultiplier > 1.60) ? 1.60 : dampingMultiplier);
+            double targetDamp = origDamp.doubleValue * safeMult;
+            if (targetDamp < 0.35) targetDamp = 0.35;
+            if (targetDamp > 1.80) targetDamp = 1.80;
+            if (fabs(settings.dampingRatio - targetDamp) > 1e-4) {
+                settings.dampingRatio = targetDamp;
+            }
+        }
     }
     return settings;
 }
 
+static SBFFluidBehaviorSettings *Anim26ScaledFluidSettingsWithSpeed(
+    SBFFluidBehaviorSettings *settings,
+    double speed) {
+    return Anim26ScaledFluidSettingsWithSpeedAndDamping(settings, speed, 1.0);
+}
+
 static SBFFluidBehaviorSettings *Anim26ScaledFluidSettings(SBFFluidBehaviorSettings *settings) {
     double speed = gConfig.enabled ? (double)gConfig.speedMultiplier : 1.0;
-    return Anim26ScaledFluidSettingsWithSpeed(settings, speed);
+    double damping = gConfig.enabled ? (double)gConfig.springDampingMultiplier : 1.0;
+    return Anim26ScaledFluidSettingsWithSpeedAndDamping(settings, speed, damping);
 }
 
 static Anim26ArmedTransition *Anim26GetArmedTransition(SBFluidSwitcherViewController *switcherVC) {
@@ -417,6 +447,26 @@ static void Anim26ApplyIfArmed(SBFluidSwitcherViewController *switcherVC) {
 
 %end // SpringBoardFluidSpeedHooks
 
+%group SpringBoardBackgroundSettingsHooks
+
+%hook SBFluidSwitcherAnimationSettings
+
+- (double)homeScreenScaleInApplication {
+    return gConfig.enabled ? (double)gConfig.homeScreenScale : %orig;
+}
+
+- (double)wallpaperScaleInApplication {
+    return gConfig.enabled ? (double)gConfig.wallpaperScale : %orig;
+}
+
+- (double)homeScreenBlurInApplication {
+    return gConfig.enabled ? (double)gConfig.homeScreenBlur : %orig;
+}
+
+%end
+
+%end // SpringBoardBackgroundSettingsHooks
+
 %group SpringBoardIconOverlayHooks
 
 %hook SBFluidSwitcherIconOverlayView
@@ -484,6 +534,12 @@ static void Anim26ApplyIfArmed(SBFluidSwitcherViewController *switcherVC) {
     Class animSettingsClass = NSClassFromString(@"SBFluidSwitcherAnimationSettings");
     if (animSettingsClass && [animSettingsClass instancesRespondToSelector:@selector(zoomUpSettings)]) {
         %init(SpringBoardFluidSpeedHooks);
+    }
+    if (animSettingsClass &&
+        [animSettingsClass instancesRespondToSelector:@selector(homeScreenScaleInApplication)] &&
+        [animSettingsClass instancesRespondToSelector:@selector(wallpaperScaleInApplication)] &&
+        [animSettingsClass instancesRespondToSelector:@selector(homeScreenBlurInApplication)]) {
+        %init(SpringBoardBackgroundSettingsHooks);
     }
 
     Class iconOverlayClass = NSClassFromString(@"SBFluidSwitcherIconOverlayView");

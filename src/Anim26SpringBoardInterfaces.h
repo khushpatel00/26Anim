@@ -88,6 +88,9 @@ typedef NS_ENUM(NSInteger, SBUnlockedEnvironmentMode) {
 - (nullable SBFFluidBehaviorSettings *)switcherZoomDownIconFadeOutSettings;
 - (nullable SBFFluidBehaviorSettings *)floatingDockIconFadeSettings;
 - (nullable SBFFluidBehaviorSettings *)centerZoomOpacitySettings;
+- (double)homeScreenScaleInApplication;
+- (double)wallpaperScaleInApplication;
+- (double)homeScreenBlurInApplication;
 @end
 
 @interface SBSwitcherAnimationAttributes : NSObject
