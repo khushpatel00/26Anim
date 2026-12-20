@@ -182,8 +182,8 @@ void Anim26ApplySampledDeformationToLayer(
     CGFloat (^intensityCurve)(CGFloat t)) {
     if (!pageLayer || !config.enabled || !intensityCurve) return;
 
-    static const NSUInteger kScalarSteps = 32;
-    static const NSUInteger kMeshSteps = 16;
+    static const NSUInteger kScalarSteps = 16;
+    static const NSUInteger kMeshSteps = 8;
 
     Anim26PresentationSample sample = Anim26SamplePresentationState(pageLayer);
     CGSize layerSize = pageLayer.bounds.size;
@@ -284,10 +284,18 @@ static UIView *Anim26FindSubviewOfClass(UIView *root, Class targetClass, int dep
 
 UIView *Anim26PageViewForItemContainer(SBFluidSwitcherItemContainer *container) {
     if (!container) return nil;
-    Class pageViewClass = NSClassFromString(@"SBAppSwitcherPageView");
+    static Class pageViewClass = Nil;
+    static Ivar pageViewIvar = NULL;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        pageViewClass = NSClassFromString(@"SBAppSwitcherPageView");
+        Class containerCls = NSClassFromString(@"SBFluidSwitcherItemContainer");
+        if (containerCls) {
+            pageViewIvar = class_getInstanceVariable(containerCls, "_pageView");
+        }
+    });
     if (!pageViewClass) return nil;
 
-    Ivar pageViewIvar = class_getInstanceVariable([container class], "_pageView");
     if (pageViewIvar) {
         id candidate = object_getIvar(container, pageViewIvar);
         if (candidate && [candidate isKindOfClass:pageViewClass]) {
@@ -302,23 +310,30 @@ SBFluidSwitcherItemContainer *Anim26ItemContainerForAppLayout(
     SBFluidSwitcherViewController *switcherVC,
     id appLayout) {
     if (!switcherVC || !appLayout) return nil;
+    static Class containerClass = Nil;
+    static Ivar containersIvar = NULL;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        containerClass = NSClassFromString(@"SBFluidSwitcherItemContainer");
+        Class vcCls = NSClassFromString(@"SBFluidSwitcherViewController");
+        if (vcCls) {
+            containersIvar = class_getInstanceVariable(vcCls, "_visibleItemContainers");
+        }
+    });
+
     NSDictionary *containers = nil;
     if ([switcherVC respondsToSelector:@selector(visibleItemContainers)]) {
         containers = switcherVC.visibleItemContainers;
     }
-    if (![containers isKindOfClass:[NSDictionary class]]) {
-        Ivar ivar = class_getInstanceVariable([switcherVC class], "_visibleItemContainers");
-        if (ivar) {
-            id candidate = object_getIvar(switcherVC, ivar);
-            if ([candidate isKindOfClass:[NSDictionary class]]) {
-                containers = (NSDictionary *)candidate;
-            }
+    if (![containers isKindOfClass:[NSDictionary class]] && containersIvar) {
+        id candidate = object_getIvar(switcherVC, containersIvar);
+        if ([candidate isKindOfClass:[NSDictionary class]]) {
+            containers = (NSDictionary *)candidate;
         }
     }
     if (!containers) return nil;
 
     id container = containers[appLayout];
-    Class containerClass = NSClassFromString(@"SBFluidSwitcherItemContainer");
     if (container && (!containerClass || [container isKindOfClass:containerClass])) {
         return (SBFluidSwitcherItemContainer *)container;
     }

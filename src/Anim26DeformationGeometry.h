@@ -9,7 +9,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-extern const NSUInteger kAnim26MeshGridDivisions; // 6x6 quads = 49 vertices, 36 faces
+extern const NSUInteger kAnim26MeshGridDivisions; // 4x4 quads = 25 vertices, 16 faces (subdivisionSteps=1)
 extern const NSUInteger kAnim26MeshVertexCount;
 extern const NSUInteger kAnim26MeshFaceCount;
 

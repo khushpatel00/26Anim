@@ -4,9 +4,9 @@
 #import <objc/runtime.h>
 #import <string.h>
 
-const NSUInteger kAnim26MeshGridDivisions = 6;
-const NSUInteger kAnim26MeshVertexCount = 49; // (6 + 1) * (6 + 1)
-const NSUInteger kAnim26MeshFaceCount = 36;   // 6 * 6
+const NSUInteger kAnim26MeshGridDivisions = 4;
+const NSUInteger kAnim26MeshVertexCount = 25; // (4 + 1) * (4 + 1)
+const NSUInteger kAnim26MeshFaceCount = 16;   // 4 * 4
 
 @interface NSObject (Anim26PrivateCAMeshTransform)
 + (instancetype)meshTransformWithVertexCount:(NSUInteger)vertexCount
@@ -14,6 +14,7 @@ const NSUInteger kAnim26MeshFaceCount = 36;   // 6 * 6
                                    faceCount:(NSUInteger)faceCount
                                        faces:(const Anim26MeshFace *)faces
                           depthNormalization:(NSString *)depthNormalization;
+- (void)setSubdivisionSteps:(int)steps;
 @end
 
 static inline CGFloat Anim26ClampRange(CGFloat v, CGFloat lo, CGFloat hi) {
@@ -169,49 +170,63 @@ Anim26GeometryFrame Anim26EvaluateGeometryFrame(
 id Anim26CreateMeshTransform(Anim26PositionClassification pos, CGFloat intensity) {
     if (!Anim26SupportsMeshTransform()) return nil;
 
-    const NSUInteger n = kAnim26MeshGridDivisions;
-    const NSUInteger stride = n + 1;
-    Anim26MeshVertex vertices[49];
-    Anim26MeshFace faces[36];
-
-    for (NSUInteger row = 0; row < stride; row++) {
-        CGFloat v = (CGFloat)row / (CGFloat)n;
-        for (NSUInteger col = 0; col < stride; col++) {
-            CGFloat u = (CGFloat)col / (CGFloat)n;
-            CGPoint warped = Anim26WarpVertexUV(CGPointMake(u, v), pos, intensity);
-            NSUInteger idx = row * stride + col;
-            vertices[idx].from = CGPointMake(u, v);
-            vertices[idx].to.x = warped.x;
-            vertices[idx].to.y = warped.y;
-            vertices[idx].to.z = 0.0;
+    static Anim26MeshFace sFaces[16];
+    static CGPoint sBaseUV[25];
+    static dispatch_once_t topoOnce;
+    dispatch_once(&topoOnce, ^{
+        const NSUInteger n = 4;
+        const NSUInteger stride = 5;
+        for (NSUInteger row = 0; row < stride; row++) {
+            CGFloat v = (CGFloat)row / (CGFloat)n;
+            for (NSUInteger col = 0; col < stride; col++) {
+                sBaseUV[row * stride + col] = CGPointMake((CGFloat)col / (CGFloat)n, v);
+            }
         }
-    }
-
-    NSUInteger faceIdx = 0;
-    for (NSUInteger row = 0; row < n; row++) {
-        for (NSUInteger col = 0; col < n; col++) {
-            unsigned int tl = (unsigned int)(row * stride + col);
-            unsigned int tr = (unsigned int)(row * stride + col + 1);
-            unsigned int br = (unsigned int)((row + 1) * stride + col + 1);
-            unsigned int bl = (unsigned int)((row + 1) * stride + col);
-            faces[faceIdx].indices[0] = tl;
-            faces[faceIdx].indices[1] = tr;
-            faces[faceIdx].indices[2] = br;
-            faces[faceIdx].indices[3] = bl;
-            faces[faceIdx].weights[0] = 0.0f;
-            faces[faceIdx].weights[1] = 0.0f;
-            faces[faceIdx].weights[2] = 0.0f;
-            faces[faceIdx].weights[3] = 0.0f;
-            faceIdx++;
+        NSUInteger fIdx = 0;
+        for (NSUInteger row = 0; row < n; row++) {
+            for (NSUInteger col = 0; col < n; col++) {
+                sFaces[fIdx].indices[0] = (unsigned int)(row * stride + col);
+                sFaces[fIdx].indices[1] = (unsigned int)(row * stride + col + 1);
+                sFaces[fIdx].indices[2] = (unsigned int)((row + 1) * stride + col + 1);
+                sFaces[fIdx].indices[3] = (unsigned int)((row + 1) * stride + col);
+                sFaces[fIdx].weights[0] = 0.0f;
+                sFaces[fIdx].weights[1] = 0.0f;
+                sFaces[fIdx].weights[2] = 0.0f;
+                sFaces[fIdx].weights[3] = 0.0f;
+                fIdx++;
+            }
         }
+    });
+
+    Anim26MeshVertex vertices[25];
+    for (NSUInteger i = 0; i < 25; i++) {
+        CGPoint uv = sBaseUV[i];
+        CGPoint warped = Anim26WarpVertexUV(uv, pos, intensity);
+        vertices[i].from = uv;
+        vertices[i].to.x = warped.x;
+        vertices[i].to.y = warped.y;
+        vertices[i].to.z = 0.0;
     }
 
     Class meshCls = NSClassFromString(@"CAMeshTransform");
-    return [meshCls meshTransformWithVertexCount:kAnim26MeshVertexCount
-                                        vertices:vertices
-                                       faceCount:kAnim26MeshFaceCount
-                                           faces:faces
-                              depthNormalization:Anim26DepthNormalizationNoneString()];
+    id mesh = [meshCls meshTransformWithVertexCount:kAnim26MeshVertexCount
+                                           vertices:vertices
+                                          faceCount:kAnim26MeshFaceCount
+                                              faces:sFaces
+                                 depthNormalization:Anim26DepthNormalizationNoneString()];
+    if (!mesh) return nil;
+
+    // Override QuartzCore's default subdivisionSteps=-1 (recursive tessellation) with
+    // fixed 1-level subdivision (64 smooth quads) to keep A8X GPU frame times near 16.7ms.
+    if ([mesh respondsToSelector:@selector(mutableCopyWithZone:)]) {
+        id mut = [mesh mutableCopy];
+        if (mut && [mut respondsToSelector:@selector(setSubdivisionSteps:)]) {
+            [mut setSubdivisionSteps:1];
+            id frozen = [mut copy];
+            if (frozen) return frozen;
+        }
+    }
+    return mesh;
 }
 
 id Anim26CreateIdentityMeshTransform(void) {

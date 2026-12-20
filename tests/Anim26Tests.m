@@ -254,7 +254,8 @@ static int test_quartzcore_layer_state_and_attachments(void) {
 
     CAKeyframeAnimation *meshAnim = (CAKeyframeAnimation *)[pageLayer animationForKey:kAnim26MeshAnimationKey];
     CHECK(meshAnim.additive == NO);
-    CHECK(meshAnim.values.count == 17);
+    CHECK(meshAnim.values.count == 9);
+    CHECK([[meshAnim.values.firstObject valueForKey:@"subdivisionSteps"] intValue] == 1);
 
     // Reverse immediately to Closing
     Anim26TransitionDescriptor closeDesc = openDesc;
@@ -312,18 +313,18 @@ static int test_directional_deformation_geometry(void) {
 
     for (int idx = 0; idx < 9; idx++) {
         Anim26PositionClassification pos = Anim26ClassifyIconPosition(iconRects[idx], landscape);
-        // Check all 49 vertices stay inside [0, 1]^2 and every quad has positive signed area (no folding).
-        CGPoint grid[7][7];
-        for (int r = 0; r <= 6; r++) {
-            for (int c = 0; c <= 6; c++) {
-                CGPoint p = Anim26WarpVertexUV(CGPointMake(c / 6.0, r / 6.0), pos, 1.0);
+        // Check all 25 vertices (4x4 grid) stay inside [0, 1]^2 and every quad has positive signed area (no folding).
+        CGPoint grid[5][5];
+        for (int r = 0; r <= 4; r++) {
+            for (int c = 0; c <= 4; c++) {
+                CGPoint p = Anim26WarpVertexUV(CGPointMake(c / 4.0, r / 4.0), pos, 1.0);
                 CHECK(p.x >= -1e-6 && p.x <= 1.0 + 1e-6);
                 CHECK(p.y >= -1e-6 && p.y <= 1.0 + 1e-6);
                 grid[r][c] = p;
             }
         }
-        for (int r = 0; r < 6; r++) {
-            for (int c = 0; c < 6; c++) {
+        for (int r = 0; r < 4; r++) {
+            for (int c = 0; c < 4; c++) {
                 CGPoint a = grid[r][c];
                 CGPoint b = grid[r][c + 1];
                 CGPoint d = grid[r + 1][c];
@@ -333,6 +334,7 @@ static int test_directional_deformation_geometry(void) {
         }
         id mesh = Anim26CreateMeshTransform(pos, 1.0);
         CHECK(mesh != nil);
+        CHECK([[mesh valueForKey:@"subdivisionSteps"] intValue] == 1);
     }
 
     // Verify leading-edge narrowing for Bottom, Top, Left, Right (clean 28-30% taper, no extreme bowl):

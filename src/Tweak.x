@@ -406,20 +406,23 @@ static void Anim26ApplyIfArmed(SBFluidSwitcherViewController *switcherVC) {
 %hook SBFluidSwitcherIconOverlayView
 
 - (void)_setUpIconCrossfadeAnimatableProperty {
-    if (gConfig.enabled) {
-        Ivar timingIvar = class_getInstanceVariable([self class], "_iconCrossfadeTimingFunction");
-        if (timingIvar) {
-            CAMediaTimingFunction *lateEase = [CAMediaTimingFunction functionWithControlPoints:0.84f :0.0f :0.98f :1.0f];
-            object_setIvar(self, timingIvar, lateEase);
+    static Ivar timingIvar = NULL;
+    static CAMediaTimingFunction *sLateEase = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        Class overlayCls = NSClassFromString(@"SBFluidSwitcherIconOverlayView");
+        if (overlayCls) {
+            timingIvar = class_getInstanceVariable(overlayCls, "_iconCrossfadeTimingFunction");
         }
+        sLateEase = [CAMediaTimingFunction functionWithControlPoints:0.84f :0.0f :0.98f :1.0f];
+    });
+
+    if (gConfig.enabled && timingIvar && sLateEase) {
+        object_setIvar(self, timingIvar, sLateEase);
     }
     %orig;
-    if (gConfig.enabled) {
-        Ivar timingIvar = class_getInstanceVariable([self class], "_iconCrossfadeTimingFunction");
-        if (timingIvar) {
-            CAMediaTimingFunction *lateEase = [CAMediaTimingFunction functionWithControlPoints:0.84f :0.0f :0.98f :1.0f];
-            object_setIvar(self, timingIvar, lateEase);
-        }
+    if (gConfig.enabled && timingIvar && sLateEase) {
+        object_setIvar(self, timingIvar, sLateEase);
     }
 }
 
