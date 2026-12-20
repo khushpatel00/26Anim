@@ -13,10 +13,10 @@
 
 The release package is located at:
 
-`packages/com.khushcodes.26anim_0.5.0_iphoneos-arm64.deb`
+`packages/com.khushcodes.26anim_0.6.0_iphoneos-arm64.deb`
 
 ### Option A: Sileo or Zebra (Recommended)
-1. Transfer `com.khushcodes.26anim_0.5.0_iphoneos-arm64.deb` to the iPad (AirDrop, Files, or local transfer).
+1. Transfer `com.khushcodes.26anim_0.6.0_iphoneos-arm64.deb` to the iPad (AirDrop, Files, or local transfer).
 2. Open the `.deb` in **Sileo** or **Zebra** (via Share Sheet -> Open in Sileo / Zebra).
 3. Tap **Get / Install** and confirm.
 4. Tap **Restart SpringBoard (Respring)** when prompted.
@@ -24,12 +24,12 @@ The release package is located at:
 ### Option B: SSH / On-Device Terminal
 1. Copy the `.deb` to the device:
    ```zsh
-   scp packages/com.khushcodes.26anim_0.5.0_iphoneos-arm64.deb mobile@<IPAD_IP>:/tmp/
+   scp packages/com.khushcodes.26anim_0.6.0_iphoneos-arm64.deb mobile@<IPAD_IP>:/tmp/
    ```
 2. Install using rootless `dpkg` and respring:
    ```zsh
    ssh mobile@<IPAD_IP>
-   sudo dpkg -i /tmp/com.khushcodes.26anim_0.5.0_iphoneos-arm64.deb
+   sudo dpkg -i /tmp/com.khushcodes.26anim_0.6.0_iphoneos-arm64.deb
    sbreload
    ```
 

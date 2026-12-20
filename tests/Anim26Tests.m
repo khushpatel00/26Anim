@@ -538,6 +538,57 @@ static int test_icon_reveal_timing_slider(void) {
     return 0;
 }
 
+static int test_home_up_presets_and_controls(void) {
+    Anim26Config def = Anim26DefaultConfig();
+    CHECK_NEAR(def.springDampingMultiplier, 1.0, 1e-6);
+    CHECK(def.unifiedIconMorph == YES);
+    CHECK_NEAR(def.homeScreenScale, 0.90, 1e-6);
+    CHECK_NEAR(def.wallpaperScale, 1.10, 1e-6);
+    CHECK_NEAR(def.homeScreenBlur, 1.00, 1e-6);
+
+    // Clamping of Home Up background & damping sliders
+    Anim26Config extremes = Anim26ConfigFromDictionary(@{
+        @"springDampingMultiplier": @0.10,
+        @"unifiedIconMorph": @NO,
+        @"homeScreenScale": @0.20,
+        @"wallpaperScale": @2.00,
+        @"homeScreenBlur": @(-1.0),
+    });
+    CHECK_NEAR(extremes.springDampingMultiplier, 0.50, 1e-6);
+    CHECK(extremes.unifiedIconMorph == NO);
+    CHECK_NEAR(extremes.homeScreenScale, 0.75, 1e-6);
+    CHECK_NEAR(extremes.wallpaperScale, 1.25, 1e-6);
+    CHECK_NEAR(extremes.homeScreenBlur, 0.0, 1e-6);
+
+    // Presets produce distinct validated configurations
+    Anim26Config classic = Anim26ConfigFromDictionary(Anim26PresetDictionary(@"classic"));
+    Anim26Config ipados26 = Anim26ConfigFromDictionary(Anim26PresetDictionary(@"ipados26"));
+    Anim26Config bouncy = Anim26ConfigFromDictionary(Anim26PresetDictionary(@"bouncy"));
+    Anim26Config snappy = Anim26ConfigFromDictionary(Anim26PresetDictionary(@"snappy"));
+    CHECK(classic.deformationStrength < ipados26.deformationStrength);
+    CHECK(bouncy.springDampingMultiplier < ipados26.springDampingMultiplier);
+    CHECK(snappy.speedMultiplier > ipados26.speedMultiplier);
+    CHECK(snappy.openDuration < bouncy.openDuration);
+
+    // Every slider in Root.plist must match Anim26DefaultPreferencesDictionary and enable live continuous updates
+    NSDictionary *rootPlist = [NSDictionary dictionaryWithContentsOfFile:@"anim26prefs/Resources/Root.plist"];
+    CHECK(rootPlist != nil);
+    NSArray *items = rootPlist[@"items"];
+    CHECK(items.count > 10);
+    NSDictionary *defaultsMap = Anim26DefaultPreferencesDictionary();
+    int sliderCount = 0;
+    for (NSDictionary *item in items) {
+        if ([item[@"cell"] isEqualToString:@"PSSliderCell"]) {
+            sliderCount++;
+            CHECK([item[@"isContinuous"] boolValue] == YES);
+            NSString *key = item[@"key"];
+            CHECK(key.length > 0 && defaultsMap[key] != nil);
+        }
+    }
+    CHECK(sliderCount >= 14);
+    return 0;
+}
+
 int main(void) {
     @autoreleasepool {
         if (test_config_sanitization() != 0) return 1;
@@ -548,6 +599,7 @@ int main(void) {
         if (test_directional_deformation_geometry() != 0) return 1;
         if (test_regression_matrix_and_benchmark() != 0) return 1;
         if (test_icon_reveal_timing_slider() != 0) return 1;
+        if (test_home_up_presets_and_controls() != 0) return 1;
         printf("PASS: All %d unit assertions passed.\n", gAssertionsRun);
     }
     return 0;

@@ -1,7 +1,7 @@
 # Known Issues & Hardware Verification Scope (`26Anim`)
 
 ## 1. Reference Footage & Pending Physical Device Re-Verification (iPad Air 2, iPadOS 15.8.6)
-While `26Anim v0.5.0` compiles cleanly for `arm64` (`minos 15.0`, rootless `/var/jb`, ad-hoc signed) and passes all **840/840** host-side QuartzCore/Foundation unit & regression assertions (`tests/Anim26Tests.m`, including `CAMeshTransform` `subdivisionSteps == 1`, `[0, 1]^2` bounds, 8-direction narrowing, unified dual-layer transforms + complementary `pageOpacity`/`iconOpacity` dissolve, App Library fallback, and rapid-switch cleanup), **`v0.5.0` awaits live visual verification on the physical iPad Air 2**, and **no genuine iPadOS 26/27 reference video recordings are present in the workspace**:
+While `26Anim v0.6.0` compiles cleanly for `arm64` (`minos 15.0`, rootless `/var/jb`, ad-hoc signed) and passes all **887/887** host-side QuartzCore/Foundation unit & regression assertions (`tests/Anim26Tests.m`, including `CAMeshTransform` `subdivisionSteps == 1`, `[0, 1]^2` bounds, 8-direction narrowing, Home Up presets, continuous `Root.plist` validation, unified dual-layer transforms + complementary `pageOpacity`/`iconOpacity` dissolve, App Library fallback, and rapid-switch cleanup), **`v0.6.0` awaits live visual verification on the physical iPad Air 2**, and **no genuine iPadOS 26/27 reference video recordings are present in the workspace**:
 - Actual on-device A8X GPU frame pacing (`16.67ms` / 60 Hz vs `v0.3.0`'s `20fps` drops during mesh transitions) and visual icon crossfade elimination require a fresh screen recording on the physical iPad Air 2 (`J81`).
 - Comparing timing curves against genuine iPadOS 26/27 reference recordings remains unverified without reference footage.
 

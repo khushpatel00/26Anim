@@ -1,20 +1,15 @@
 # 26Anim (`com.khushcodes.26anim`)
 
-A native SpringBoard app launch and dismissal animation tweak for **iPadOS 15.8.6** on **iPad Air 2 (`J81`, `arm64`, Dopamine Rootless, ElleKit)** that reconstructs directional window contraction/expansion using QuartzCore `CAMeshTransform` (`4x4` grid deformation, `subdivisionSteps = 1`), non-uniform axial/transverse scaling, directional leading-edge translation, synchronized `SBFluidSwitcherIconOverlayView` timing, and complementary 3D perspective.
+A Home Up-inspired native SpringBoard animation tweaker for **iPadOS 15.8.6** on **iPad Air 2 (`J81`, `arm64`, Dopamine Rootless, ElleKit)** featuring an interactive **in-Settings mini-iPad preview** (tap icons to open, press bezel Home button to close, no drag-to-dismiss), live continuous sliders for every animation parameter, and a unified app-to-icon morph.
 
 ## Key Capabilities
 
-- **Directional Window Deformation ([Anim26DeformationGeometry.m](file:///Users/khushcodes/Documents/26Anim/src/Anim26DeformationGeometry.m)):**
-  - Computes continuous proximity-weighted `CAMeshTransform` warps across a precomputed `5x5` vertex / `16`-quad (`4x4`) grid (`kCADepthNormalizationNone`, explicit `subdivisionSteps = 1`), narrowing the leading edge toward the exact icon coordinates `(u_icon, v_icon)` while the trailing edge follows smoothly.
-  - Uses bounded monotonic axial contraction (`pinchFraction <= 0.40`, zero U-bowl inversion) combined with non-uniform `transform.scale.x` / `transform.scale.y`, directional translation, and subtle complementary `CATransform3D` (`m34`) perspective.
-  - Restricts mesh deformation to transitions with valid icon frames (`hasValidIconFrame == YES`) so App Library / Spotlight launches avoid warping `CABackdropLayer` over black.
-- **Arbitrary Position & Diagonal Interpolation ([Anim26PositionClassifier.m](file:///Users/khushcodes/Documents/26Anim/src/Anim26PositionClassifier.m)):**
-  - Supports Bottom (Dock/bottom row), Top, Left, Right, and all 4 Diagonal Corners (Top-Left, Top-Right, Bottom-Left, Bottom-Right) continuously in both Landscape and Portrait orientations.
-  - Falls back cleanly to radial center contraction when an originating icon frame is unavailable (e.g., Spotlight or App Library).
-- **Geometric Opening & Closing Symmetry ([Anim26OpeningAnimator.m](file:///Users/khushcodes/Documents/26Anim/src/Anim26OpeningAnimator.m), [Anim26ClosingAnimator.m](file:///Users/khushcodes/Documents/26Anim/src/Anim26ClosingAnimator.m)):**
-  - Opening and closing evaluate the same continuous geometry model in reverse directions with `presentationLayer` interruption blending.
-- **Live Settings Controls (`Anim26Prefs.bundle`):**
-  - **Settings -> 26Anim** provides live sliders for **Animation Speed** (`0.25x`–`2.5x`), **Window Squeeze & Funnel Deformation**, **App Icon Morph Timing** (`0.0` = right after start, `0.5` = midway, `1.0` = right before landing on the icon slot, `0.72` default), **Complementary Tilt Intensity**, **Opening/Closing Tilt Degrees**, **Perspective Depth (`m34`)**, **Z-Depth**, **Scale Pop**, **Split View Scale**, **Reset to Defaults**, and **Respring**.
+- **Interactive Home Up Preview Above Settings Controls ([Anim26PreviewView.m](file:///Users/khushcodes/Documents/26Anim/anim26prefs/Anim26PreviewView.m)):**
+  - Mini landscape iPad bezel with 5 tappable directional icons (**Top-Left**, **Top-Right**, **Left Edge**, **Right Edge**, **Bottom Dock**), a physical **Home button** on the right bezel to close (no drag-to-dismiss), quick presets (**Classic**, **iPadOS 26**, **Bouncy**, **Snappy**), and optional Auto Loop.
+  - Runs the same `Anim26OpeningAnimator`, `Anim26ClosingAnimator`, `CAMeshTransform`, and `Anim26LayerState` cross-dissolve code live in Settings.
+- **Live Continuous SpringBoard Tuning (`Anim26Prefs.bundle` + [Tweak.x](file:///Users/khushcodes/Documents/26Anim/src/Tweak.x)):**
+  - Every `PSSliderCell` (`isContinuous = YES`) and `PSSwitchCell` applies immediately without respringing via `CFPreferences` + Darwin notifications.
+  - Controls **Animation Speed**, **Spring Damping / Bounciness**, **App Icon Morph Timing**, **Unified App-to-Icon Morph**, **Window Squeeze & Funnel Deformation** (`pinchFraction <= 0.54`, `4x4` `CAMeshTransform`, `subdivisionSteps = 1`), **Home Screen Zoom Scale**, **Wallpaper Zoom Scale**, **Home Screen Blur**, **3D Tilt & Perspective (`m34`, Z-Depth)**, **Scale Pop**, and **Split View Scale**.
 
 ## Build & Verification Status
 
@@ -22,13 +17,13 @@ A native SpringBoard app launch and dismissal animation tweak for **iPadOS 15.8.
 | --- | --- | --- |
 | Implemented | Done | Modular Objective-C / Logos under `src/` + `anim26prefs/` |
 | Compiled | Done | `arm64` Mach-O (`minos 15.0`, rootless `/var/jb`, ad-hoc signed via `ldid`) |
-| Static-Tested | Done | `otool`, `.deb` payload inspection, and **840/840** macOS QuartzCore/Foundation unit assertions (`tests/Anim26Tests.m`) |
+| Static-Tested | Done | `plutil`, `otool`, `.deb` payload inspection, and **887/887** macOS QuartzCore/Foundation unit assertions (`tests/Anim26Tests.m`) |
 | Simulator-Tested | Not Run | No iPadOS 15.8.6 SpringBoard simulator injection environment on host |
-| Physically Device-Tested | **v0.5.0 Pending Hardware** | v0.3.0 recording audited in [RECORDING_AUDIT.md](file:///Users/khushcodes/Documents/26Anim/RECORDING_AUDIT.md); v0.5.0 unified app-to-icon morph awaits physical iPad verification ([TEST_MATRIX.md](file:///Users/khushcodes/Documents/26Anim/TEST_MATRIX.md)) |
+| Physically Device-Tested | **v0.6.0 Pending Hardware** | v0.3.0 recording audited in [RECORDING_AUDIT.md](file:///Users/khushcodes/Documents/26Anim/RECORDING_AUDIT.md); v0.6.0 Home Up preview, live controls, and unified morph await physical iPad verification ([TEST_MATRIX.md](file:///Users/khushcodes/Documents/26Anim/TEST_MATRIX.md)) |
 
 ## Documentation & Artifacts
 
-- [com.khushcodes.26anim_0.5.0_iphoneos-arm64.deb](file:///Users/khushcodes/Documents/26Anim/packages/com.khushcodes.26anim_0.5.0_iphoneos-arm64.deb) — Final rootless Debian package
+- [com.khushcodes.26anim_0.6.0_iphoneos-arm64.deb](file:///Users/khushcodes/Documents/26Anim/packages/com.khushcodes.26anim_0.6.0_iphoneos-arm64.deb) — Final rootless Debian package
 - [RECORDING_AUDIT.md](file:///Users/khushcodes/Documents/26Anim/RECORDING_AUDIT.md) — Frame-by-frame recording audit, root causes, and v0.4.0 performance fixes
 - [GAP_ANALYSIS.md](file:///Users/khushcodes/Documents/26Anim/GAP_ANALYSIS.md) — Audit of v0.2.0 deficiencies and revision design
 - [TEST_MATRIX.md](file:///Users/khushcodes/Documents/26Anim/TEST_MATRIX.md) — 18-scenario iPad Landscape/Portrait/Dock/Folder/Multitasking test matrix

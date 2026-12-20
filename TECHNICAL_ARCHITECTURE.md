@@ -1,4 +1,4 @@
-# Technical Architecture (`26Anim v0.5.0`)
+# Technical Architecture (`26Anim v0.6.0`)
 
 ## 1. SpringBoard Transition Integration
 
@@ -19,9 +19,10 @@ SBFluidSwitcherViewController
   ├── _layoutVisibleItemsWithBehaviorMode:completion: / _updateVisibleItemsLayoutAndStyleWithBehaviorMode:completion:
   │     └── Classifies direction & triggers Anim26OpeningAnimator / Anim26ClosingAnimator
   └── SBFluidSwitcherAnimationSettings & SBFluidSwitcherIconOverlayView
-        ├── Scales zoom, cornerRadius, and launch SBFFluidBehaviorSettings by speedMultiplier
+        ├── Scales zoom, cornerRadius, and launch SBFFluidBehaviorSettings response & dampingRatio live
+        ├── Overrides homeScreenScaleInApplication, wallpaperScaleInApplication, and homeScreenBlurInApplication live
         ├── Excludes homeScreenOpacitySettings, homeScreenScaleSettings, and wallpaperScaleSettings from slowdown
-        └── Syncs inner _iconOverlayView.layer opacity envelope to live iconRevealTiming slider (0.0..1.0)
+        └── Syncs overlayView transforms & cross-dissolves inner _iconOverlayView.layer opacity with pageView
 ```
 
 ## 2. Continuous Position Classification (`Anim26PositionClassifier`)
