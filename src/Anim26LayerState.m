@@ -221,7 +221,10 @@ void Anim26ApplySampledDeformationToLayer(
     }
 
     CAKeyframeAnimation *meshAnim = nil;
-    if (Anim26SupportsMeshTransform() && meshScaleFactor > 1e-4) {
+    // Only apply CAMeshTransform when an actual originating icon frame exists;
+    // center/App-Library fallback launches can host backdrop layers during cold start
+    // that would warp the Home Screen/Library behind black borders if mesh-warped.
+    if (descriptor.hasValidIconFrame && Anim26SupportsMeshTransform() && meshScaleFactor > 1e-4) {
         NSMutableArray *meshValues = [NSMutableArray arrayWithCapacity:kMeshSteps + 1];
         for (NSUInteger i = 0; i <= kMeshSteps; i++) {
             CGFloat t = (CGFloat)i / (CGFloat)kMeshSteps;
@@ -325,5 +328,17 @@ SBFluidSwitcherItemContainer *Anim26ItemContainerForAppLayout(
 void Anim26ClearAnimationsAndPerspectiveForPageView(UIView *pageView) {
     if (!pageView) return;
     Anim26ClearAnimationsAndPerspectiveForLayer(pageView.layer);
+}
+
+BOOL Anim26PageViewIsReadyForAnimation(UIView *pageView) {
+    if (!pageView || pageView.hidden || pageView.alpha <= 0.05) return NO;
+    CGSize sz = pageView.bounds.size;
+    if (sz.width <= 10.0 || sz.height <= 10.0) return NO;
+    if ([pageView respondsToSelector:@selector(contentAlpha)]) {
+        if ([(SBAppSwitcherPageView *)pageView contentAlpha] <= 0.05) {
+            return NO;
+        }
+    }
+    return YES;
 }
 #endif

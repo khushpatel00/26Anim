@@ -42,6 +42,7 @@ typedef NS_ENUM(NSInteger, SBUnlockedEnvironmentMode) {
 @interface SBAppSwitcherPageView : UIView
 @property (nonatomic) double switcherCardScale;
 @property (nonatomic) long long orientation;
+@property (nonatomic) double contentAlpha;
 @end
 
 @interface SBFluidSwitcherItemContainer : UIView

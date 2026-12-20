@@ -194,7 +194,7 @@ static void Anim26ApplyIfArmed(SBFluidSwitcherViewController *switcherVC) {
 
     SBFluidSwitcherItemContainer *container = Anim26ItemContainerForAppLayout(switcherVC, targetLayout);
     UIView *pageView = Anim26PageViewForItemContainer(container);
-    if (!pageView) return;
+    if (!pageView || !Anim26PageViewIsReadyForAnimation(pageView)) return;
 
     armed.applied = YES;
     if (gLog) {

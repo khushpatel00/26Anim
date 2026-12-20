@@ -92,6 +92,9 @@ SBFluidSwitcherItemContainer * _Nullable Anim26ItemContainerForAppLayout(
 
 /// Convenience wrapper for UIView-backed page views.
 void Anim26ClearAnimationsAndPerspectiveForPageView(UIView *pageView);
+
+/// Returns YES if pageView is visible with non-zero alpha and valid bounds for animation.
+BOOL Anim26PageViewIsReadyForAnimation(UIView *pageView);
 #endif
 
 NS_ASSUME_NONNULL_END

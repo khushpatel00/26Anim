@@ -273,6 +273,15 @@ static int test_quartzcore_layer_state_and_attachments(void) {
     CHECK([pageLayer valueForKey:@"meshTransform"] == nil);
     CHECK(CATransform3DEqualToTransform(parent.sublayerTransform, originalParent));
 
+    // Fallback transition without valid icon frame must NOT attach CAMeshTransform (avoids backdrop warp)
+    Anim26TransitionDescriptor fallbackDesc = openDesc;
+    fallbackDesc.hasValidIconFrame = NO;
+    fallbackDesc.position = Anim26ClassifyIconPosition(CGRectZero, CGRectZero);
+    [Anim26OpeningAnimator animateOpeningForLayer:pageLayer descriptor:fallbackDesc config:cfg];
+    CHECK([pageLayer animationForKey:kAnim26MeshAnimationKey] == nil);
+    CHECK([pageLayer animationForKey:kAnim26ScaleXAnimationKey] != nil);
+    Anim26ClearAnimationsAndPerspectiveForLayer(pageLayer);
+
     // Verify rotation sign extraction matches QuartzCore CATransform3DMakeRotation
     CALayer *rotLayer = [CALayer layer];
     CATransform3D rx = CATransform3DMakeRotation(0.12, 1.0, 0.0, 0.0);
