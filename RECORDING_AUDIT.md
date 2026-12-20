@@ -51,3 +51,33 @@
    - `0.105 * sin(pi * prox)` + `62%` pinch bowed edges into a U-bowl, and `duration = 0.48 / speed` finished halfway through SpringBoard's spring (`~2.15 * response`), flattening the card back into a wide rectangle mid-flight.
 4. **QuartzCore `CAMeshTransform` Default `subdivisionSteps = -1` GPU Bottleneck:**
    - `CAMeshTransform` defaults to `subdivisionSteps = -1` (confirmed via macOS QuartzCore runtime inspection), recursively tessellating all 36 quads into thousands of triangles per frame across an offscreen `1536x2048` buffer on iPad Air 2's A8X GPU, alongside 17 `CAMeshTransform` + 7×33 `NSNumber` allocations per transition.
+
+---
+
+## 4. Fixes Implemented in `v0.4.0`
+
+1. **Icon Overlay Synchronization & Backdrop Isolation ([src/Tweak.x](file:///Users/khushcodes/Documents/26Anim/src/Tweak.x), [src/Anim26SpringBoardInterfaces.h](file:///Users/khushcodes/Documents/26Anim/src/Anim26SpringBoardInterfaces.h)):**
+   - Scaled `cornerRadiusSettings`, `clippingSettings`, `iconFadeInSettings`, `switcherZoomDownIconFadeOutSettings`, and `emptySwitcherDismissalSettings` alongside `zoomUpSettings` / `iconZoomDownSettings`.
+   - Adjusted `_iconCrossfadeTimingFunction` on `SBFluidSwitcherIconOverlayView` (`(0.84, 0.0, 0.98, 1.0)`) so the icon crossfade waits until the contracting window actually approaches icon proportions.
+   - Excluded `homeScreenOpacitySettings`, `homeScreenScaleSettings`, and `wallpaperScaleSettings` from slowdown so the Home Screen / Folder backdrop renders immediately behind the contracting window without black voids.
+2. **Valid-Icon & Page-Readiness Mesh Gating ([src/Anim26LayerState.m](file:///Users/khushcodes/Documents/26Anim/src/Anim26LayerState.m), [src/Tweak.x](file:///Users/khushcodes/Documents/26Anim/src/Tweak.x)):**
+   - Added `Anim26PageViewIsReadyForAnimation()` and restricted `CAMeshTransform` attachment strictly to transitions with `hasValidIconFrame == YES`, preventing `CABackdropLayer` warping over black during App Library / Spotlight cold launches.
+3. **Coordinated Window Contraction Timing & Reduced Pinch ([src/Anim26DeformationGeometry.m](file:///Users/khushcodes/Documents/26Anim/src/Anim26DeformationGeometry.m), [src/Anim26OpeningAnimator.m](file:///Users/khushcodes/Documents/26Anim/src/Anim26OpeningAnimator.m), [src/Anim26ClosingAnimator.m](file:///Users/khushcodes/Documents/26Anim/src/Anim26ClosingAnimator.m)):**
+   - Replaced the `0.105 * sin(π * prox)` bowl wave with a bounded monotonic axial pull, capped `pinchFraction <= 0.40` (`0.28` base), aligned durations (`openDuration = 0.88 / speed`, `closeDuration = 0.92 / speed`), and sustained closing deformation through `t = 0.78` before easing cleanly to `0` at `t = 1.0`.
+4. **Mesh Tessellation & Per-Transition Allocation Optimization ([src/Anim26DeformationGeometry.m](file:///Users/khushcodes/Documents/26Anim/src/Anim26DeformationGeometry.m), [src/Anim26LayerState.m](file:///Users/khushcodes/Documents/26Anim/src/Anim26LayerState.m)):**
+   - Switched from a `6x6` (`49` vertices, `36` faces, default `subdivisionSteps = -1`) mesh to a `4x4` (`25` vertices, `16` static precomputed `const` faces via `dispatch_once`) mesh with explicit `CAMutableMeshTransform.subdivisionSteps = 1`.
+   - Reduced keyframe counts (`33 -> 17` scalar samples, `17 -> 9` mesh samples) and cached `Ivar` / `Class` lookups with `dispatch_once`.
+5. **Interrupted & Rapid-Switch Cleanup ([src/Anim26LayerState.m](file:///Users/khushcodes/Documents/26Anim/src/Anim26LayerState.m), [src/Tweak.x](file:///Users/khushcodes/Documents/26Anim/src/Tweak.x)):**
+   - Added `Anim26ClearStaleSwitcherAnimationsExcept()`, invoked when applying a new transition or in `-[SBFluidSwitcherViewController _cancelInProcessAnimations]`, ensuring rapid switches leave zero orphaned meshes or `sublayerTransform` state.
+
+---
+
+## 5. Host Performance Comparison & Verification Boundary
+
+| Aspect | Prior (`v0.3.0` Recording) | Updated (`v0.4.0`) | Evidence Basis |
+| --- | --- | --- | --- |
+| `CAMeshTransform` topology | `6x6` (`49` vertices, `36` rebuilt faces/sample) | `4x4` (`25` vertices, `16` `dispatch_once` static faces) | Verified in source & macOS QuartzCore tests |
+| `subdivisionSteps` | Default (`-1`, recursive) | Explicit `1` | Verified via `[mesh valueForKey:@"subdivisionSteps"] == 1` |
+| Keyframe samples / transition | `33` scalar, `17` mesh | `17` scalar, `9` mesh | Verified in source (`Anim26LayerState.m`) |
+| Host setup + cleanup throughput | Not benchmarked | **100 cycles in `6.55 ms` (`0.065 ms/transition`)** | Measured in `./tests/build/anim26_tests` |
+| On-device `segB`/`segC` 20fps / stalls | Observed (`50ms` frames, `567ms` launch stall) | **Pending physical iPad Air 2 test** | Must be re-recorded on physical device to verify live GPU frame pacing |

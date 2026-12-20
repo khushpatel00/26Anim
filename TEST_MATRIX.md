@@ -1,4 +1,4 @@
-# Directional Animation Test Matrix (`26Anim v0.3.0`)
+# Directional & Regression Test Matrix (`26Anim v0.4.0`)
 
 **Target Device:** iPad Air 2 Wi-Fi (`J81`, `arm64`)  
 **Target OS:** iPadOS 15.8.6 (Dopamine Rootless + ElleKit)  
@@ -22,10 +22,10 @@ Each scenario must be checked for:
 
 | Test | Icon Position | Orientation | Expected Leading Edge & Deformation | Host Geometry Unit Status | Physical iPadOS 15.8.6 Status |
 | --- | --- | --- | --- | --- | --- |
-| 01 | Bottom Dock | Landscape | Bottom edge leads; lower region pinches toward Dock slot (`botWidth < 70% topWidth`), upper edge follows | Verified (`test_directional_deformation_geometry`) | **Unverified (Pending Hardware)** |
-| 02 | Top row | Landscape | Top edge leads; upper region pinches toward top icon (`topWidth < 70% botWidth`), lower edge follows | Verified (`test_directional_deformation_geometry`) | **Unverified (Pending Hardware)** |
-| 03 | Left edge | Landscape | Left edge leads horizontally; left side compresses vertically (`leftH < 70% rightH`), right side follows | Verified (`test_directional_deformation_geometry`) | **Unverified (Pending Hardware)** |
-| 04 | Right edge | Landscape | Right edge leads horizontally; right side compresses vertically (`rightH < 70% leftH`), left side follows | Verified (`test_directional_deformation_geometry`) | **Unverified (Pending Hardware)** |
+| 01 | Bottom Dock | Landscape | Bottom edge leads; lower region pinches toward Dock slot (`botWidth < 80% topWidth`), upper edge follows | Verified (`test_directional_deformation_geometry`) | **Unverified (Pending Hardware)** |
+| 02 | Top row | Landscape | Top edge leads; upper region pinches toward top icon (`topWidth < 80% botWidth`), lower edge follows | Verified (`test_directional_deformation_geometry`) | **Unverified (Pending Hardware)** |
+| 03 | Left edge | Landscape | Left edge leads horizontally; left side compresses vertically (`leftH < 80% rightH`), right side follows | Verified (`test_directional_deformation_geometry`) | **Unverified (Pending Hardware)** |
+| 04 | Right edge | Landscape | Right edge leads horizontally; right side compresses vertically (`rightH < 80% leftH`), left side follows | Verified (`test_directional_deformation_geometry`) | **Unverified (Pending Hardware)** |
 | 05 | Top-left corner | Landscape | Combined top + left leading edges; diagonal funnel toward top-left without twisting | Verified (`test_directional_deformation_geometry`) | **Unverified (Pending Hardware)** |
 | 06 | Top-right corner | Landscape | Combined top + right leading edges; diagonal funnel toward top-right without twisting | Verified (`test_directional_deformation_geometry`) | **Unverified (Pending Hardware)** |
 | 07 | Bottom-left corner | Landscape | Combined bottom + left leading edges; diagonal funnel toward bottom-left without twisting | Verified (`test_directional_deformation_geometry`) | **Unverified (Pending Hardware)** |
@@ -40,6 +40,24 @@ Each scenario must be checked for:
 | 16 | Rapid consecutive launches | Both | Generation-guarded cleanup prevents stale `meshTransform` or `sublayerTransform` | Verified (`test_quartzcore_layer_state_and_attachments`) | **Unverified (Pending Hardware)** |
 | 17 | Rapid launch and dismissal | Both | Presentation-layer sampling blends mid-flight reversal cleanly without snapping | Verified (`test_quartzcore_layer_state_and_attachments`) | **Unverified (Pending Hardware)** |
 | 18 | Multitasking transition (Split View / Slide Over) | Supported configurations | Dampened `splitViewTiltScale` (`0.45`); skips pure in-app resize (`3 -> 3`) | Logic Verified (`Anim26DeformationGeometry`) | **Unverified (Pending Hardware)** |
+
+## Audit Regression Test Scenarios (`v0.4.0`)
+
+| Scenario | Expected Behaviour & Fix Applied | Host Unit / Integration Coverage | Physical iPadOS 15.8.6 Status |
+| --- | --- | --- | --- |
+| Open app from Dock | Smooth unfolding, icon crossfade synced with zoom curve | Verified (`test_regression_matrix_and_benchmark`) | **Pending Hardware Verification** |
+| Close app to Dock | Monotonic bottom contraction without detached icon or black void | Verified (`test_regression_matrix_and_benchmark`) | **Pending Hardware Verification** |
+| Open app from Home Screen | Correct icon-origin deformation and synchronized fade-out | Verified (`test_directional_deformation_geometry`) | **Pending Hardware Verification** |
+| Close app to Home Screen | Symmetric reverse restoration into originating Home icon | Verified (`test_closing_curve_and_symmetry`) | **Pending Hardware Verification** |
+| Open from folder | Resolves folder icon frame continuously without snapping | Verified (`test_regression_matrix_and_benchmark`) | **Pending Hardware Verification** |
+| Open from App Library | `hasValidIconFrame == NO` disables mesh cleanly (no blurred backdrop warp) | Verified (`test_regression_matrix_and_benchmark`) | **Pending Hardware Verification** |
+| Multiple apps open | `4x4` mesh (`subdivisionSteps=1`), 17/9 keyframes, cached lookups | Verified (`6.55 ms` / 100 setup+cleanup cycles) | **Pending Hardware Verification** |
+| Rapid app switching | `Anim26ClearStaleSwitcherAnimationsExcept` strips prior container meshes | Verified (`test_regression_matrix_and_benchmark`) | **Pending Hardware Verification** |
+| Rapid opening/closing | `presentationLayer` blending + generation-guarded cleanup | Verified (`test_quartzcore_layer_state_and_attachments`) | **Pending Hardware Verification** |
+| Portrait | Correct `768x1024` vertical/horizontal directional mapping | Verified (`test_regression_matrix_and_benchmark`) | **Pending Hardware Verification** |
+| Landscape | Correct `1024x768` horizontal & corner funnel mapping | Verified (`test_directional_deformation_geometry`) | **Pending Hardware Verification** |
+| Interrupted transition | `_cancelInProcessAnimations` clears armed state and all container layers | Verified (`test_regression_matrix_and_benchmark`) | **Pending Hardware Verification** |
+| Respring | Clean SpringBoard launch with zero persistent visual artefacts | Static Mach-O + rootless bundle verified | **Pending Hardware Verification** |
 
 ## On-Device Verification Commands (Optional Diagnostics)
 

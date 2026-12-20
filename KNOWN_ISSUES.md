@@ -1,9 +1,9 @@
 # Known Issues & Hardware Verification Scope (`26Anim`)
 
-## 1. Reference Footage & Pending Physical Device Testing (iPad Air 2, iPadOS 15.8.6)
-While `Anim26 v0.3.0` compiles cleanly for `arm64` (`minos 15.0`, rootless `/var/jb`, ad-hoc signed) and passes all **1381/1381** host-side QuartzCore/Foundation unit assertions (`CAMeshTransform` grid monotonicity, non-clipping `[0, 1]^2` bounds, 8-direction leading-edge narrowing, and interruption cleanup), **v0.3.0 has NOT yet been visually verified on the physical iPad Air 2**, and **no genuine iPadOS 26/27 reference video recordings are present in the workspace**:
-- Exact visual fidelity against Apple's iPadOS 26/27 curve timing and `CAMeshTransform` deformation intensity requires live testing on the iPad Air 2 (`J81`) and comparison against genuine iPadOS 26/27 screen recordings.
-- On-device runtime support of `CALayer.meshTransform` (`CAMeshTransform`) inside SpringBoard's `SBAppSwitcherPageView` subtree (`CALayerHost` remote app portals) on iPadOS 15.8.6 specifically needs physical verification; if any sublayer interaction occurs, `Anim26SupportsMeshTransform()` can be toggled or non-uniform `scale.x`/`scale.y` + translation fallback used cleanly.
+## 1. Reference Footage & Pending Physical Device Re-Verification (iPad Air 2, iPadOS 15.8.6)
+While `26Anim v0.4.0` compiles cleanly for `arm64` (`minos 15.0`, rootless `/var/jb`, ad-hoc signed) and passes all **794/794** host-side QuartzCore/Foundation unit & regression assertions (`tests/Anim26Tests.m`, including `CAMeshTransform` `subdivisionSteps == 1`, non-clipping `[0, 1]^2` bounds, 8-direction narrowing, App Library fallback, and rapid-switch cleanup in `6.55 ms` per 100 setup+cleanup cycles), **`v0.4.0` has NOT yet been visually re-verified on the physical iPad Air 2** after auditing the `v0.3.0` recording (`RPReplay_Final1797673019.MP4`), and **no genuine iPadOS 26/27 reference video recordings are present in the workspace**:
+- Actual on-device A8X GPU frame pacing (`16.67ms` / 60 Hz vs `v0.3.0`'s `20fps` drops during mesh transitions) and visual icon crossfade elimination require a fresh screen recording on the physical iPad Air 2 (`J81`).
+- Comparing timing curves against genuine iPadOS 26/27 reference recordings remains unverified without reference footage.
 
 ## 2. Interactive Gesture Transitions (4/5-Finger Pinch & Bottom-Bar Swipe)
 - By design, `Anim26AnalyzeTransition` skips timed keyframe animations while `layoutContext.activeGesture != nil` so 1:1 finger tracking is never fought by a fixed-duration animation.

@@ -1,13 +1,13 @@
 # 26Anim (`com.khushcodes.26anim`)
 
-A native SpringBoard app launch and dismissal animation tweak for **iPadOS 15.8.6** on **iPad Air 2 (`J81`, `arm64`, Dopamine Rootless, ElleKit)** that reconstructs directional window contraction/expansion using QuartzCore `CAMeshTransform` (`6x6` grid deformation), non-uniform axial/transverse scaling, directional leading-edge translation, and complementary 3D perspective.
+A native SpringBoard app launch and dismissal animation tweak for **iPadOS 15.8.6** on **iPad Air 2 (`J81`, `arm64`, Dopamine Rootless, ElleKit)** that reconstructs directional window contraction/expansion using QuartzCore `CAMeshTransform` (`4x4` grid deformation, `subdivisionSteps = 1`), non-uniform axial/transverse scaling, directional leading-edge translation, synchronized `SBFluidSwitcherIconOverlayView` timing, and complementary 3D perspective.
 
 ## Key Capabilities
 
 - **Directional Window Deformation ([Anim26DeformationGeometry.m](file:///Users/khushcodes/Documents/26Anim/src/Anim26DeformationGeometry.m)):**
-  - Computes continuous proximity-weighted `CAMeshTransform` warps across a `7x7` vertex / `36`-quad grid (`kCADepthNormalizationNone`), narrowing the leading edge toward the exact icon coordinates `(u_icon, v_icon)` while the trailing edge follows smoothly.
-  - Combines mesh deformation with non-uniform `transform.scale.x` / `transform.scale.y`, directional `transform.translation.x` / `transform.translation.y`, and subtle complementary `CATransform3D` (`m34`) perspective.
-  - Keeps all warped vertices strictly inside `[0, 1]^2` to avoid `_killScrollView` clipping and triangle inversion.
+  - Computes continuous proximity-weighted `CAMeshTransform` warps across a precomputed `5x5` vertex / `16`-quad (`4x4`) grid (`kCADepthNormalizationNone`, explicit `subdivisionSteps = 1`), narrowing the leading edge toward the exact icon coordinates `(u_icon, v_icon)` while the trailing edge follows smoothly.
+  - Uses bounded monotonic axial contraction (`pinchFraction <= 0.40`, zero U-bowl inversion) combined with non-uniform `transform.scale.x` / `transform.scale.y`, directional translation, and subtle complementary `CATransform3D` (`m34`) perspective.
+  - Restricts mesh deformation to transitions with valid icon frames (`hasValidIconFrame == YES`) so App Library / Spotlight launches avoid warping `CABackdropLayer` over black.
 - **Arbitrary Position & Diagonal Interpolation ([Anim26PositionClassifier.m](file:///Users/khushcodes/Documents/26Anim/src/Anim26PositionClassifier.m)):**
   - Supports Bottom (Dock/bottom row), Top, Left, Right, and all 4 Diagonal Corners (Top-Left, Top-Right, Bottom-Left, Bottom-Right) continuously in both Landscape and Portrait orientations.
   - Falls back cleanly to radial center contraction when an originating icon frame is unavailable (e.g., Spotlight or App Library).
@@ -22,13 +22,14 @@ A native SpringBoard app launch and dismissal animation tweak for **iPadOS 15.8.
 | --- | --- | --- |
 | Implemented | Done | Modular Objective-C / Logos under `src/` + `anim26prefs/` |
 | Compiled | Done | `arm64` Mach-O (`minos 15.0`, rootless `/var/jb`, ad-hoc signed via `ldid`) |
-| Static-Tested | Done | `otool`, `nm -u`, `.deb` payload inspection, and **1381/1381** macOS QuartzCore/Foundation unit assertions (`tests/Anim26Tests.m`) |
+| Static-Tested | Done | `otool`, `.deb` payload inspection, and **794/794** macOS QuartzCore/Foundation unit assertions (`tests/Anim26Tests.m`) + `0.065 ms/transition` setup benchmark |
 | Simulator-Tested | Not Run | No iPadOS 15.8.6 SpringBoard simulator injection environment on host |
-| Physically Device-Tested | **v0.3.0 Pending Hardware** | See [TEST_MATRIX.md](file:///Users/khushcodes/Documents/26Anim/TEST_MATRIX.md) for the 18-case physical iPad verification plan |
+| Physically Device-Tested | **v0.4.0 Pending Hardware** | v0.3.0 recording audited in [RECORDING_AUDIT.md](file:///Users/khushcodes/Documents/26Anim/RECORDING_AUDIT.md); v0.4.0 fixes await physical iPad verification ([TEST_MATRIX.md](file:///Users/khushcodes/Documents/26Anim/TEST_MATRIX.md)) |
 
 ## Documentation & Artifacts
 
-- [com.khushcodes.26anim_0.3.0_iphoneos-arm64.deb](file:///Users/khushcodes/Documents/26Anim/packages/com.khushcodes.26anim_0.3.0_iphoneos-arm64.deb) — Final rootless Debian package
+- [com.khushcodes.26anim_0.4.0_iphoneos-arm64.deb](file:///Users/khushcodes/Documents/26Anim/packages/com.khushcodes.26anim_0.4.0_iphoneos-arm64.deb) — Final rootless Debian package
+- [RECORDING_AUDIT.md](file:///Users/khushcodes/Documents/26Anim/RECORDING_AUDIT.md) — Frame-by-frame recording audit, root causes, and v0.4.0 performance fixes
 - [GAP_ANALYSIS.md](file:///Users/khushcodes/Documents/26Anim/GAP_ANALYSIS.md) — Audit of v0.2.0 deficiencies and revision design
 - [TEST_MATRIX.md](file:///Users/khushcodes/Documents/26Anim/TEST_MATRIX.md) — 18-scenario iPad Landscape/Portrait/Dock/Folder/Multitasking test matrix
 - [TECHNICAL_ARCHITECTURE.md](file:///Users/khushcodes/Documents/26Anim/TECHNICAL_ARCHITECTURE.md) — SpringBoard hooks, deformation geometry, and cleanup lifecycle
