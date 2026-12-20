@@ -28,20 +28,19 @@
     if (t <= 0.0) return startValue;
     if (t >= 1.0) return 0.0;
 
-    // Reverse expansion envelope: surges rapidly to peak directional funneling around t=0.22
-    // as the window emerges out of its icon, then un-squeezes smoothly with spring damping to 0.0.
-    const CGFloat peakProgress = 0.22;
+    // Emerges already tapered out of the icon (t=0..0.16), then smoothly unfolds across
+    // the full spring expansion (t=0.16..0.92) to flat rectangular geometry at full screen.
+    const CGFloat peakProgress = 0.16;
     if (t < peakProgress) {
         CGFloat u = t / peakProgress;
         return startValue + (peakValue - startValue) * Anim26SmoothStep(u);
     }
 
-    CGFloat u = (t - peakProgress) / (1.0 - peakProgress);
-    CGFloat decay = exp(-4.6 * u) * cos(1.10 * (CGFloat)M_PI * u * 0.5);
-    CGFloat envelope = 1.0 - Anim26SmootherStep(u);
-    CGFloat weight = 0.58 * envelope + 0.42 * decay * (1.0 - u);
-    if (weight < 0.0 && fabs(weight) < 1e-4) weight = 0.0;
-    return peakValue * weight;
+    if (t >= 0.92) {
+        return 0.0;
+    }
+    CGFloat u = (t - peakProgress) / (0.92 - peakProgress);
+    return peakValue * (1.0 - Anim26SmootherStep(u));
 }
 
 + (CGFloat)evaluateScalePulseAtProgress:(CGFloat)t peakBoost:(CGFloat)peakBoost {
@@ -61,7 +60,7 @@
         config.openDuration,
         NO,
         ^CGFloat(CGFloat t) {
-            return [self evaluateOpeningCurveAtProgress:t startValue:0.38 peakValue:1.0];
+            return [self evaluateOpeningCurveAtProgress:t startValue:0.60 peakValue:1.0];
         });
 }
 

@@ -77,21 +77,19 @@ CGPoint Anim26WarpVertexUV(
     CGFloat radial = 1.0 - fmin(1.0, hypot(u - 0.5, v - 0.5) / 0.70710678);
     CGFloat prox = wDir * sProj + (1.0 - wDir) * radial;
 
-    // 1. Transverse funnel pinch: leading edge narrows sharply toward icon line I,
-    // while opposite trailing edge remains broad and follows behind.
+    // 1. Taut transverse funnel taper: leading edge narrows smoothly toward icon line I
+    // while opposite trailing edge remains broad; capped at <= 40% to avoid edge tearing/black voids.
     CGFloat nx = -hy;
     CGFloat ny = hx;
     CGFloat perp = (u - I.x) * nx + (v - I.y) * ny;
-    CGFloat leadProfile = pow(prox, 1.45);
-    CGFloat pinchFraction = fmin(0.62, k * (0.04 + 0.44 * leadProfile * wDir + 0.14 * (1.0 - wDir) * prox));
+    CGFloat leadProfile = pow(prox, 1.35);
+    CGFloat pinchFraction = fmin(0.40, k * (0.02 + 0.28 * leadProfile * wDir + 0.08 * (1.0 - wDir) * prox));
 
     CGFloat duTrans = -pinchFraction * perp * nx;
     CGFloat dvTrans = -pinchFraction * perp * ny;
 
-    // 2. Axial contraction wave along dHat: compresses interior toward the leading edge
-    // while easing the trailing edge inward smoothly (strictly monotonic, no triangle folding).
-    CGFloat axialShift = k * wDir * (0.105 * sin((CGFloat)M_PI * prox) + 0.075 * (1.0 - prox));
-    // Clamp axialShift cleanly near [0, 1] bounds along travel direction.
+    // 2. Smooth axial leading-edge contraction without U-bowl bowing.
+    CGFloat axialShift = k * wDir * (0.045 * prox * (1.0 - 0.55 * prox) + 0.035 * (1.0 - prox));
     CGFloat duAxial = axialShift * hx;
     CGFloat dvAxial = axialShift * hy;
 

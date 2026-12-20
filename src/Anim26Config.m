@@ -29,13 +29,13 @@ Anim26Config Anim26DefaultConfig(void) {
         .openBasePitchRadians = Anim26DegToRad(2.8),
         .openInitialScaleBoost = 1.018,
         .openZDepthOffset = 18.0,
-        .openDuration = 0.50,
+        .openDuration = 0.88,
 
         .closeMaxPitchRadians = Anim26DegToRad(7.5),
         .closeMaxYawRadians = Anim26DegToRad(7.5),
         .closeBasePitchRadians = Anim26DegToRad(2.8),
         .closeZDepthOffset = -18.0,
-        .closeDuration = 0.48,
+        .closeDuration = 0.92,
 
         .splitViewTiltScale = 0.45,
     };
@@ -96,13 +96,13 @@ Anim26Config Anim26ConfigFromDictionary(NSDictionary *prefs) {
     cfg.openBasePitchRadians = Anim26DegToRad(basePitchDeg) * tilt;
     cfg.openZDepthOffset = zDepth;
     cfg.openInitialScaleBoost = 1.0 + (scalePct / 100.0);
-    cfg.openDuration = 0.50 / speed;
+    cfg.openDuration = 0.88 / speed;
 
     cfg.closeMaxPitchRadians = Anim26DegToRad(closeDeg) * tilt;
     cfg.closeMaxYawRadians = Anim26DegToRad(closeDeg) * tilt;
     cfg.closeBasePitchRadians = Anim26DegToRad(basePitchDeg) * tilt;
     cfg.closeZDepthOffset = -zDepth;
-    cfg.closeDuration = 0.48 / speed;
+    cfg.closeDuration = 0.92 / speed;
 
     cfg.splitViewTiltScale = Anim26ReadDouble(prefs, @"splitViewTiltScale", 0.45);
 
@@ -121,13 +121,13 @@ Anim26Config Anim26SanitizedConfig(Anim26Config cfg) {
     cfg.openBasePitchRadians = Anim26ClampCGFloat(cfg.openBasePitchRadians, 0.0, maxTiltRad);
     cfg.openInitialScaleBoost = Anim26ClampCGFloat(cfg.openInitialScaleBoost, 0.95, 1.12);
     cfg.openZDepthOffset = Anim26ClampCGFloat(cfg.openZDepthOffset, -80.0, 80.0);
-    cfg.openDuration = Anim26ClampCGFloat(cfg.openDuration, 0.12, 3.0);
+    cfg.openDuration = Anim26ClampCGFloat(cfg.openDuration, 0.12, 5.0);
 
     cfg.closeMaxPitchRadians = Anim26ClampCGFloat(cfg.closeMaxPitchRadians, 0.0, maxTiltRad);
     cfg.closeMaxYawRadians = Anim26ClampCGFloat(cfg.closeMaxYawRadians, 0.0, maxTiltRad);
     cfg.closeBasePitchRadians = Anim26ClampCGFloat(cfg.closeBasePitchRadians, 0.0, maxTiltRad);
     cfg.closeZDepthOffset = Anim26ClampCGFloat(cfg.closeZDepthOffset, -80.0, 80.0);
-    cfg.closeDuration = Anim26ClampCGFloat(cfg.closeDuration, 0.12, 3.0);
+    cfg.closeDuration = Anim26ClampCGFloat(cfg.closeDuration, 0.12, 5.0);
 
     cfg.splitViewTiltScale = Anim26ClampCGFloat(cfg.splitViewTiltScale, 0.0, 1.0);
     return cfg;

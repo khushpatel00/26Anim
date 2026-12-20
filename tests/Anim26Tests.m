@@ -42,7 +42,7 @@ static int test_config_sanitization(void) {
     CHECK(clamped.perspectiveDistance >= 400.0);
     CHECK(clamped.openMaxPitchRadians <= 0.65);
     CHECK(clamped.closeMaxYawRadians >= 0.0);
-    CHECK(clamped.openDuration <= 3.0);
+    CHECK(clamped.openDuration <= 5.0);
     CHECK(clamped.splitViewTiltScale <= 1.0);
 
     NSDictionary *defaultsDict = Anim26DefaultPreferencesDictionary();
@@ -61,8 +61,8 @@ static int test_config_sanitization(void) {
         @"closeTiltDegrees": @10.0,
         @"perspectiveDistance": @750.0,
     });
-    CHECK_NEAR(slowHighTilt.openDuration, 0.50 / 0.5, 1e-6);
-    CHECK_NEAR(slowHighTilt.closeDuration, 0.48 / 0.5, 1e-6);
+    CHECK_NEAR(slowHighTilt.openDuration, 0.88 / 0.5, 1e-6);
+    CHECK_NEAR(slowHighTilt.closeDuration, 0.92 / 0.5, 1e-6);
     CHECK_NEAR(slowHighTilt.openMaxPitchRadians, (12.0 * M_PI / 180.0) * 1.5, 1e-6);
     CHECK_NEAR(slowHighTilt.deformationStrength, 1.4, 1e-6);
     CHECK_NEAR(slowHighTilt.perspectiveDistance, 750.0, 1e-6);
@@ -335,26 +335,26 @@ static int test_directional_deformation_geometry(void) {
         CHECK(mesh != nil);
     }
 
-    // Verify leading-edge narrowing for Bottom, Top, Left, Right:
+    // Verify leading-edge narrowing for Bottom, Top, Left, Right (clean 28-30% taper, no extreme bowl):
     Anim26PositionClassification pBot = Anim26ClassifyIconPosition(iconRects[1], landscape);
     CGFloat topWidthBot = Anim26WarpVertexUV(CGPointMake(1, 0), pBot, 1.0).x - Anim26WarpVertexUV(CGPointMake(0, 0), pBot, 1.0).x;
     CGFloat botWidthBot = Anim26WarpVertexUV(CGPointMake(1, 1), pBot, 1.0).x - Anim26WarpVertexUV(CGPointMake(0, 1), pBot, 1.0).x;
-    CHECK(botWidthBot < topWidthBot * 0.70);
+    CHECK(botWidthBot < topWidthBot * 0.80);
 
     Anim26PositionClassification pTop = Anim26ClassifyIconPosition(iconRects[2], landscape);
     CGFloat topWidthTop = Anim26WarpVertexUV(CGPointMake(1, 0), pTop, 1.0).x - Anim26WarpVertexUV(CGPointMake(0, 0), pTop, 1.0).x;
     CGFloat botWidthTop = Anim26WarpVertexUV(CGPointMake(1, 1), pTop, 1.0).x - Anim26WarpVertexUV(CGPointMake(0, 1), pTop, 1.0).x;
-    CHECK(topWidthTop < botWidthTop * 0.70);
+    CHECK(topWidthTop < botWidthTop * 0.80);
 
     Anim26PositionClassification pLeft = Anim26ClassifyIconPosition(iconRects[3], landscape);
     CGFloat leftH = Anim26WarpVertexUV(CGPointMake(0, 1), pLeft, 1.0).y - Anim26WarpVertexUV(CGPointMake(0, 0), pLeft, 1.0).y;
     CGFloat rightH = Anim26WarpVertexUV(CGPointMake(1, 1), pLeft, 1.0).y - Anim26WarpVertexUV(CGPointMake(1, 0), pLeft, 1.0).y;
-    CHECK(leftH < rightH * 0.70);
+    CHECK(leftH < rightH * 0.80);
 
     Anim26PositionClassification pRight = Anim26ClassifyIconPosition(iconRects[4], landscape);
     CGFloat leftHR = Anim26WarpVertexUV(CGPointMake(0, 1), pRight, 1.0).y - Anim26WarpVertexUV(CGPointMake(0, 0), pRight, 1.0).y;
     CGFloat rightHR = Anim26WarpVertexUV(CGPointMake(1, 1), pRight, 1.0).y - Anim26WarpVertexUV(CGPointMake(1, 0), pRight, 1.0).y;
-    CHECK(rightHR < leftHR * 0.70);
+    CHECK(rightHR < leftHR * 0.80);
 
     // Check complementary non-uniform scale & directional translation:
     Anim26Config cfg = Anim26DefaultConfig();
