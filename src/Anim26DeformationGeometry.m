@@ -78,19 +78,19 @@ CGPoint Anim26WarpVertexUV(
     CGFloat radial = 1.0 - fmin(1.0, hypot(u - 0.5, v - 0.5) / 0.70710678);
     CGFloat prox = wDir * sProj + (1.0 - wDir) * radial;
 
-    // 1. Taut transverse funnel taper: leading edge narrows smoothly toward icon line I
-    // while opposite trailing edge remains broad; capped at <= 40% to avoid edge tearing/black voids.
+    // 1. Taut transverse funnel taper: leading edge narrows strongly toward icon line I
+    // while opposite trailing edge remains broad; capped at <= 54% to avoid triangle foldover.
     CGFloat nx = -hy;
     CGFloat ny = hx;
     CGFloat perp = (u - I.x) * nx + (v - I.y) * ny;
     CGFloat leadProfile = pow(prox, 1.35);
-    CGFloat pinchFraction = fmin(0.40, k * (0.02 + 0.28 * leadProfile * wDir + 0.08 * (1.0 - wDir) * prox));
+    CGFloat pinchFraction = fmin(0.54, k * (0.04 + 0.42 * leadProfile * wDir + 0.12 * (1.0 - wDir) * prox));
 
     CGFloat duTrans = -pinchFraction * perp * nx;
     CGFloat dvTrans = -pinchFraction * perp * ny;
 
-    // 2. Smooth axial leading-edge contraction without U-bowl bowing.
-    CGFloat axialShift = k * wDir * (0.045 * prox * (1.0 - 0.55 * prox) + 0.035 * (1.0 - prox));
+    // 2. Crisp monotonic axial leading-edge contraction without U-bowl bowing.
+    CGFloat axialShift = k * wDir * (0.068 * prox * (1.0 - 0.55 * prox) + 0.048 * (1.0 - prox));
     CGFloat duAxial = axialShift * hx;
     CGFloat dvAxial = axialShift * hy;
 
@@ -134,12 +134,12 @@ Anim26GeometryFrame Anim26EvaluateGeometryFrame(
     // Horizontal transitions (Left/Right in Landscape) squeeze vertically while leading horizontally;
     // Diagonal transitions (Corners) blend smoothly so both axes contract proportionally.
     CGFloat axisBalance = (fabs(hy) - fabs(hx)) * wDir; // +1 vertical, -1 horizontal, 0 diagonal
-    CGFloat squeezeAmp = 0.075 * k * deformFactor;
-    CGFloat stretchAmp = 0.025 * k * deformFactor;
+    CGFloat squeezeAmp = 0.135 * k * deformFactor;
+    CGFloat stretchAmp = 0.045 * k * deformFactor;
 
     if (isClosing) {
-        frame.scaleDeltaX = -squeezeAmp * fmax(0.0, axisBalance) + stretchAmp * fmax(0.0, -axisBalance) - 0.015 * k * deformFactor;
-        frame.scaleDeltaY = -squeezeAmp * fmax(0.0, -axisBalance) + stretchAmp * fmax(0.0, axisBalance) - 0.015 * k * deformFactor;
+        frame.scaleDeltaX = -squeezeAmp * fmax(0.0, axisBalance) + stretchAmp * fmax(0.0, -axisBalance) - 0.022 * k * deformFactor;
+        frame.scaleDeltaY = -squeezeAmp * fmax(0.0, -axisBalance) + stretchAmp * fmax(0.0, axisBalance) - 0.022 * k * deformFactor;
     } else {
         CGFloat openPop = (config.openInitialScaleBoost - 1.0) * k * multiAppFactor * switcherFactor;
         frame.scaleDeltaX = -squeezeAmp * 0.85 * fmax(0.0, axisBalance) + openPop;
@@ -149,7 +149,7 @@ Anim26GeometryFrame Anim26EvaluateGeometryFrame(
     // Directional translation pulls the leading edge toward the originating icon along dHat.
     CGFloat baseW = (layerSize.width > 1.0) ? layerSize.width : 1024.0;
     CGFloat baseH = (layerSize.height > 1.0) ? layerSize.height : 768.0;
-    CGFloat leadFraction = 0.045 * k * deformFactor * wDir;
+    CGFloat leadFraction = 0.082 * k * deformFactor * wDir;
     frame.translateX = hx * baseW * leadFraction;
     frame.translateY = hy * baseH * leadFraction;
 

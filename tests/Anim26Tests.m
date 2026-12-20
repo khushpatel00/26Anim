@@ -61,8 +61,8 @@ static int test_config_sanitization(void) {
         @"closeTiltDegrees": @10.0,
         @"perspectiveDistance": @750.0,
     });
-    CHECK_NEAR(slowHighTilt.openDuration, 0.88 / 0.5, 1e-6);
-    CHECK_NEAR(slowHighTilt.closeDuration, 0.92 / 0.5, 1e-6);
+    CHECK_NEAR(slowHighTilt.openDuration, 0.56 / 0.5, 1e-6);
+    CHECK_NEAR(slowHighTilt.closeDuration, 0.58 / 0.5, 1e-6);
     CHECK_NEAR(slowHighTilt.openMaxPitchRadians, (12.0 * M_PI / 180.0) * 1.5, 1e-6);
     CHECK_NEAR(slowHighTilt.deformationStrength, 1.4, 1e-6);
     CHECK_NEAR(slowHighTilt.perspectiveDistance, 750.0, 1e-6);

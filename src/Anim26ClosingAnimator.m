@@ -29,22 +29,22 @@
     if (t >= 1.0) return 0.0;
 
     // Sustained directional contraction curve:
-    // 0.00..0.38: smooth acceleration from startValue into peak directional taper (allows Home Screen reveal)
-    // 0.38..0.78: holds graceful taper (1.0 -> 0.72) throughout active flight into icon (no mid-air flattening)
-    // 0.78..1.00: settles smoothly to 0.0 inside the final icon-sized crossfade zone
-    const CGFloat peakProgress = 0.38;
-    const CGFloat holdEnd = 0.78;
+    // 0.00..0.30: fast smooth ramp into peak directional funnel during visible zoom flight
+    // 0.30..0.76: holds strong graceful taper (1.0 -> 0.78) through flight into icon
+    // 0.76..1.00: settles cleanly to 0.0 inside the icon crossfade zone
+    const CGFloat peakProgress = 0.30;
+    const CGFloat holdEnd = 0.76;
     if (t < peakProgress) {
         CGFloat u = t / peakProgress;
         return startValue + (peakValue - startValue) * Anim26SmoothStep(u);
     }
     if (t < holdEnd) {
         CGFloat u = (t - peakProgress) / (holdEnd - peakProgress);
-        return peakValue * (1.0 - 0.28 * Anim26SmoothStep(u));
+        return peakValue * (1.0 - 0.22 * Anim26SmoothStep(u));
     }
 
     CGFloat u = (t - holdEnd) / (1.0 - holdEnd);
-    return peakValue * 0.72 * (1.0 - Anim26SmootherStep(u));
+    return peakValue * 0.78 * (1.0 - Anim26SmootherStep(u));
 }
 
 + (CGFloat)evaluateScaleDipAtProgress:(CGFloat)t peakDip:(CGFloat)peakDip {

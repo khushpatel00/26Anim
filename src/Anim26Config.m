@@ -22,20 +22,21 @@ Anim26Config Anim26DefaultConfig(void) {
         .speedMultiplier = 1.0,
         .tiltMultiplier = 1.0,
         .deformationStrength = 1.0,
+        .iconRevealTiming = 0.85,
 
         // Complementary perspective tilt (secondary to directional deformation).
-        .openMaxPitchRadians = Anim26DegToRad(7.5),
-        .openMaxYawRadians = Anim26DegToRad(7.5),
-        .openBasePitchRadians = Anim26DegToRad(2.8),
-        .openInitialScaleBoost = 1.018,
-        .openZDepthOffset = 18.0,
-        .openDuration = 0.88,
+        .openMaxPitchRadians = Anim26DegToRad(9.0),
+        .openMaxYawRadians = Anim26DegToRad(9.0),
+        .openBasePitchRadians = Anim26DegToRad(3.2),
+        .openInitialScaleBoost = 1.024,
+        .openZDepthOffset = 22.0,
+        .openDuration = 0.56,
 
-        .closeMaxPitchRadians = Anim26DegToRad(7.5),
-        .closeMaxYawRadians = Anim26DegToRad(7.5),
-        .closeBasePitchRadians = Anim26DegToRad(2.8),
-        .closeZDepthOffset = -18.0,
-        .closeDuration = 0.92,
+        .closeMaxPitchRadians = Anim26DegToRad(9.0),
+        .closeMaxYawRadians = Anim26DegToRad(9.0),
+        .closeBasePitchRadians = Anim26DegToRad(3.2),
+        .closeZDepthOffset = -22.0,
+        .closeDuration = 0.58,
 
         .splitViewTiltScale = 0.45,
     };
@@ -48,12 +49,13 @@ NSDictionary<NSString *, id> *Anim26DefaultPreferencesDictionary(void) {
         @"speedMultiplier": @1.0,
         @"tiltMultiplier": @1.0,
         @"deformationStrength": @1.0,
-        @"openTiltDegrees": @7.5,
-        @"closeTiltDegrees": @7.5,
-        @"basePitchDegrees": @2.8,
+        @"iconRevealTiming": @0.85,
+        @"openTiltDegrees": @9.0,
+        @"closeTiltDegrees": @9.0,
+        @"basePitchDegrees": @3.2,
         @"perspectiveDistance": @1050.0,
-        @"zDepthOffset": @18.0,
-        @"scaleBoostPercent": @1.8,
+        @"zDepthOffset": @22.0,
+        @"scaleBoostPercent": @2.4,
         @"splitViewTiltScale": @0.45,
     };
 }
@@ -80,15 +82,17 @@ Anim26Config Anim26ConfigFromDictionary(NSDictionary *prefs) {
     CGFloat speed = Anim26ClampCGFloat(Anim26ReadDouble(prefs, @"speedMultiplier", 1.0), 0.20, 3.00);
     CGFloat tilt = Anim26ClampCGFloat(Anim26ReadDouble(prefs, @"tiltMultiplier", 1.0), 0.0, 2.50);
     CGFloat deform = Anim26ClampCGFloat(Anim26ReadDouble(prefs, @"deformationStrength", 1.0), 0.0, 2.00);
+    CGFloat iconReveal = Anim26ClampCGFloat(Anim26ReadDouble(prefs, @"iconRevealTiming", 0.85), 0.0, 1.00);
     cfg.speedMultiplier = speed;
     cfg.tiltMultiplier = tilt;
     cfg.deformationStrength = deform;
+    cfg.iconRevealTiming = iconReveal;
 
-    CGFloat openDeg = Anim26ReadDouble(prefs, @"openTiltDegrees", 7.5);
-    CGFloat closeDeg = Anim26ReadDouble(prefs, @"closeTiltDegrees", 7.5);
-    CGFloat basePitchDeg = Anim26ReadDouble(prefs, @"basePitchDegrees", 2.8);
-    CGFloat zDepth = Anim26ReadDouble(prefs, @"zDepthOffset", 18.0);
-    CGFloat scalePct = Anim26ReadDouble(prefs, @"scaleBoostPercent", 1.8);
+    CGFloat openDeg = Anim26ReadDouble(prefs, @"openTiltDegrees", 9.0);
+    CGFloat closeDeg = Anim26ReadDouble(prefs, @"closeTiltDegrees", 9.0);
+    CGFloat basePitchDeg = Anim26ReadDouble(prefs, @"basePitchDegrees", 3.2);
+    CGFloat zDepth = Anim26ReadDouble(prefs, @"zDepthOffset", 22.0);
+    CGFloat scalePct = Anim26ReadDouble(prefs, @"scaleBoostPercent", 2.4);
 
     cfg.perspectiveDistance = Anim26ReadDouble(prefs, @"perspectiveDistance", 1050.0);
     cfg.openMaxPitchRadians = Anim26DegToRad(openDeg) * tilt;
@@ -96,13 +100,13 @@ Anim26Config Anim26ConfigFromDictionary(NSDictionary *prefs) {
     cfg.openBasePitchRadians = Anim26DegToRad(basePitchDeg) * tilt;
     cfg.openZDepthOffset = zDepth;
     cfg.openInitialScaleBoost = 1.0 + (scalePct / 100.0);
-    cfg.openDuration = 0.88 / speed;
+    cfg.openDuration = 0.56 / speed;
 
     cfg.closeMaxPitchRadians = Anim26DegToRad(closeDeg) * tilt;
     cfg.closeMaxYawRadians = Anim26DegToRad(closeDeg) * tilt;
     cfg.closeBasePitchRadians = Anim26DegToRad(basePitchDeg) * tilt;
     cfg.closeZDepthOffset = -zDepth;
-    cfg.closeDuration = 0.92 / speed;
+    cfg.closeDuration = 0.58 / speed;
 
     cfg.splitViewTiltScale = Anim26ReadDouble(prefs, @"splitViewTiltScale", 0.45);
 
@@ -115,6 +119,7 @@ Anim26Config Anim26SanitizedConfig(Anim26Config cfg) {
     cfg.speedMultiplier = Anim26ClampCGFloat(cfg.speedMultiplier, 0.20, 3.00);
     cfg.tiltMultiplier = Anim26ClampCGFloat(cfg.tiltMultiplier, 0.0, 2.50);
     cfg.deformationStrength = Anim26ClampCGFloat(cfg.deformationStrength, 0.0, 2.00);
+    cfg.iconRevealTiming = Anim26ClampCGFloat(cfg.iconRevealTiming, 0.0, 1.00);
 
     cfg.openMaxPitchRadians = Anim26ClampCGFloat(cfg.openMaxPitchRadians, 0.0, maxTiltRad);
     cfg.openMaxYawRadians = Anim26ClampCGFloat(cfg.openMaxYawRadians, 0.0, maxTiltRad);

@@ -257,8 +257,13 @@ static void Anim26ApplyIfArmed(SBFluidSwitcherViewController *switcherVC) {
 
     if (animated) {
         Anim26ApplyIfArmed(self);
+        Anim26ArmedTransition *armed = Anim26GetArmedTransition(self);
+        if (armed && armed.applied) {
+            Anim26ClearArmedTransition(self);
+        }
+    } else {
+        Anim26ClearArmedTransition(self);
     }
-    Anim26ClearArmedTransition(self);
 }
 
 %end

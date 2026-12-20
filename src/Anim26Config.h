@@ -19,6 +19,7 @@ typedef struct {
     CGFloat speedMultiplier;           // 1.0 = default, < 1.0 = slower, > 1.0 = faster
     CGFloat tiltMultiplier;            // 1.0 = default, 0.0 = flat, > 1.0 = stronger tilt
     CGFloat deformationStrength;       // 1.0 = default, 0.0 = no mesh/edge squeeze, > 1.0 = stronger squeeze
+    CGFloat iconRevealTiming;          // 0.0 = show icon right at start, 0.5 = midway, 1.0 = after animation finishes
 
     // Opening animation spatial tilt & timing parameters.
     CGFloat openMaxPitchRadians;

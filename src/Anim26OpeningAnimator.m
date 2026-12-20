@@ -28,18 +28,18 @@
     if (t <= 0.0) return startValue;
     if (t >= 1.0) return 0.0;
 
-    // Emerges already tapered out of the icon (t=0..0.16), then smoothly unfolds across
-    // the full spring expansion (t=0.16..0.92) to flat rectangular geometry at full screen.
-    const CGFloat peakProgress = 0.16;
+    // Emerges tapered out of the icon (t=0..0.18), then smoothly unfolds across
+    // the full spring expansion (t=0.18..0.94) to flat rectangular geometry at full screen.
+    const CGFloat peakProgress = 0.18;
     if (t < peakProgress) {
         CGFloat u = t / peakProgress;
         return startValue + (peakValue - startValue) * Anim26SmoothStep(u);
     }
 
-    if (t >= 0.92) {
+    if (t >= 0.94) {
         return 0.0;
     }
-    CGFloat u = (t - peakProgress) / (0.92 - peakProgress);
+    CGFloat u = (t - peakProgress) / (0.94 - peakProgress);
     return peakValue * (1.0 - Anim26SmootherStep(u));
 }
 
@@ -60,7 +60,7 @@
         config.openDuration,
         NO,
         ^CGFloat(CGFloat t) {
-            return [self evaluateOpeningCurveAtProgress:t startValue:0.60 peakValue:1.0];
+            return [self evaluateOpeningCurveAtProgress:t startValue:0.68 peakValue:1.0];
         });
 }
 

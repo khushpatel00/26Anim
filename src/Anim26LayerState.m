@@ -382,13 +382,10 @@ void Anim26ClearStaleSwitcherAnimationsExcept(
 }
 
 BOOL Anim26PageViewIsReadyForAnimation(UIView *pageView) {
-    if (!pageView || pageView.hidden || pageView.alpha <= 0.05) return NO;
+    if (!pageView) return NO;
     CGSize sz = pageView.bounds.size;
-    if (sz.width <= 10.0 || sz.height <= 10.0) return NO;
-    if ([pageView respondsToSelector:@selector(contentAlpha)]) {
-        if ([(SBAppSwitcherPageView *)pageView contentAlpha] <= 0.05) {
-            return NO;
-        }
+    if (sz.width > 1.0 && sz.height > 1.0 && (sz.width <= 10.0 || sz.height <= 10.0)) {
+        return NO;
     }
     return YES;
 }
