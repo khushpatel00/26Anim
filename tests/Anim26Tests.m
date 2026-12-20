@@ -454,7 +454,7 @@ static int test_regression_matrix_and_benchmark(void) {
 static int test_icon_reveal_timing_slider(void) {
     // Verify config defaults and bounds clamping [0.0, 1.0]
     Anim26Config def = Anim26DefaultConfig();
-    CHECK_NEAR(def.iconRevealTiming, 0.85, 1e-6);
+    CHECK_NEAR(def.iconRevealTiming, 0.72, 1e-6);
 
     Anim26Config tooLow = Anim26ConfigFromDictionary(@{ @"iconRevealTiming": @(-0.5) });
     CHECK_NEAR(tooLow.iconRevealTiming, 0.0, 1e-6);
@@ -462,33 +462,79 @@ static int test_icon_reveal_timing_slider(void) {
     Anim26Config tooHigh = Anim26ConfigFromDictionary(@{ @"iconRevealTiming": @(2.0) });
     CHECK_NEAR(tooHigh.iconRevealTiming, 1.0, 1e-6);
 
-    // Closing: Start (0.0) reveals early, Midway (0.5) reveals near center, End (1.0) holds off until t >= 0.84
+    // Closing: Start (0.0) morphs early, Midway (0.5) morphs near center, End (1.0) holds off until t >= 0.74
     NSArray<NSNumber *> *closeStart = Anim26BuildIconRevealOpacityValues(YES, 0.0, 16);
     NSArray<NSNumber *> *closeMid = Anim26BuildIconRevealOpacityValues(YES, 0.5, 16);
     NSArray<NSNumber *> *closeEnd = Anim26BuildIconRevealOpacityValues(YES, 1.0, 16);
     CHECK(closeStart.count == 17 && closeMid.count == 17 && closeEnd.count == 17);
     CHECK([closeStart[0] doubleValue] > 0.1);
-    CHECK([closeStart[4] doubleValue] >= 0.99);  // visible by t=0.25
-    CHECK_NEAR([closeMid[4] doubleValue], 0.0, 1e-6); // still hidden at t=0.25
-    CHECK([closeMid[8] doubleValue] > 0.4 && [closeMid[10] doubleValue] >= 0.99); // midway fade
+    CHECK([closeStart[4] doubleValue] >= 0.99);     // icon complete by t=0.25
+    CHECK_NEAR([closeMid[4] doubleValue], 0.0, 1e-6); // hidden at t=0.25
+    CHECK([closeMid[8] doubleValue] > 0.4 && [closeMid[10] doubleValue] >= 0.99); // midway morph
     CHECK_NEAR([closeEnd[8] doubleValue], 0.0, 1e-6);  // hidden at t=0.50
-    CHECK_NEAR([closeEnd[13] doubleValue], 0.0, 1e-6); // still hidden at t=0.8125
+    CHECK_NEAR([closeEnd[11] doubleValue], 0.0, 1e-6); // still hidden at t=0.6875
     CHECK_NEAR([closeEnd[16] doubleValue], 1.0, 1e-6); // finishes clean at 1.0
 
-    // Opening: End (1.0) clears icon quickly (t<=0.1875), Start (0.0) keeps it longer
+    // Complementary page-to-icon dissolve on closing & opening
+    NSArray<NSNumber *> *closePageMid = Anim26BuildPageDissolveOpacityValues(YES, 0.5, 16);
+    CHECK(closePageMid.count == 17);
+    CHECK_NEAR([closePageMid[0] doubleValue], 1.0, 1e-6);
+    CHECK_NEAR([closePageMid[16] doubleValue], 0.0, 1e-6);
+    for (NSUInteger i = 0; i <= 16; i++) {
+        // Total perceived opacity remains >= 0.95 throughout the dissolve (no dark gap)
+        CHECK([closePageMid[i] doubleValue] + [closeMid[i] doubleValue] >= 0.95);
+    }
+
+    // Opening: End (1.0) transitions icon -> app quickly (t <= 0.22), Start (0.0) keeps icon longer
     NSArray<NSNumber *> *openStart = Anim26BuildIconRevealOpacityValues(NO, 0.0, 16);
     NSArray<NSNumber *> *openEnd = Anim26BuildIconRevealOpacityValues(NO, 1.0, 16);
+    NSArray<NSNumber *> *openPageEnd = Anim26BuildPageDissolveOpacityValues(NO, 1.0, 16);
     CHECK_NEAR([openEnd[0] doubleValue], 1.0, 1e-6);
-    CHECK_NEAR([openEnd[4] doubleValue], 0.0, 1e-6);   // cleared by t=0.25
-    CHECK([openStart[8] doubleValue] > 0.9);           // still visible midway when set to 0.0
-    CHECK_NEAR([openEnd[16] doubleValue], 0.0, 1e-6);  // ends clean at 0.0
+    CHECK_NEAR([openEnd[4] doubleValue], 0.0, 1e-6);     // icon cleared by t=0.25
+    CHECK_NEAR([openPageEnd[0] doubleValue], 0.0, 1e-6); // app blooms from icon
+    CHECK_NEAR([openPageEnd[4] doubleValue], 1.0, 1e-6); // full app by t=0.25
+    CHECK([openStart[8] doubleValue] > 0.9);             // icon still visible midway when set to 0.0
+    CHECK_NEAR([openEnd[16] doubleValue], 0.0, 1e-6);    // icon ends clean at 0.0
 
-    // Layer attachment & cleanup
+    // Dual-layer unified spatial transforms + cross-dissolve attachments & cleanup
+    CALayer *containerLayer = [CALayer layer];
+    containerLayer.bounds = CGRectMake(0, 0, 1024.0, 768.0);
+    CALayer *pageLayer = [CALayer layer];
+    pageLayer.bounds = containerLayer.bounds;
+    CALayer *overlayLayer = [CALayer layer];
+    overlayLayer.bounds = CGRectMake(0, 0, 120.0, 120.0);
     CALayer *iconLayer = [CALayer layer];
-    Anim26ApplyIconRevealOpacityToLayer(iconLayer, YES, 0.58, 0.85);
+    [containerLayer addSublayer:pageLayer];
+    [containerLayer addSublayer:overlayLayer];
+    [overlayLayer addSublayer:iconLayer];
+
+    Anim26PositionClassification pDock = Anim26ClassifyIconPosition(CGRectMake(480, 690, 64, 64), containerLayer.bounds);
+    Anim26TransitionDescriptor desc = {
+        .direction = Anim26TransitionDirectionClosing,
+        .position = pDock,
+        .normalizedOrigin = pDock.centerDisplacement,
+        .hasValidIconFrame = YES,
+    };
+    Anim26ApplySampledDeformationToLayerWithReferenceSize(
+        overlayLayer, pageLayer.bounds.size, desc, def, 0.58, YES,
+        ^CGFloat(CGFloat t) { return [Anim26ClosingAnimator evaluateClosingCurveAtProgress:t startValue:0.0 peakValue:1.0]; });
+    CHECK([overlayLayer animationForKey:kAnim26PitchAnimationKey] != nil);
+    CHECK([overlayLayer animationForKey:kAnim26MeshAnimationKey] != nil);
+    CHECK(fabs(containerLayer.sublayerTransform.m34) > 1e-6);
+
+    Anim26ApplyIconRevealOpacityToLayer(iconLayer, YES, 0.58, 0.72);
+    Anim26ApplyPageDissolveOpacityToLayer(pageLayer, YES, 0.58, 0.72);
     CHECK([iconLayer animationForKey:kAnim26IconOpacityAnimationKey] != nil);
+    CAAnimation *pageFade = [pageLayer animationForKey:kAnim26PageOpacityAnimationKey];
+    CHECK(pageFade != nil && pageFade.removedOnCompletion == NO);
+
     Anim26ClearIconRevealOpacityFromLayer(iconLayer);
+    Anim26ClearAnimationsAndPerspectiveForLayer(overlayLayer);
+    Anim26ClearAnimationsAndPerspectiveForLayer(pageLayer);
     CHECK([iconLayer animationForKey:kAnim26IconOpacityAnimationKey] == nil);
+    CHECK([overlayLayer animationForKey:kAnim26PitchAnimationKey] == nil);
+    CHECK([pageLayer animationForKey:kAnim26PageOpacityAnimationKey] == nil);
+    CHECK(CATransform3DIsIdentity(containerLayer.sublayerTransform));
     return 0;
 }
 

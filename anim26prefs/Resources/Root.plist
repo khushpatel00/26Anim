@@ -77,9 +77,9 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>App Icon Reveal Timing</string>
+			<string>App Icon Morph Timing</string>
 			<key>footerText</key>
-			<string>Controls when the app icon overlay appears during animations: 0.0 = right after start, 0.5 = midway, 1.0 = only after window animation finishes (keeps animation unobstructed).</string>
+			<string>Controls when the app window dissolves into the app icon as one object: 0.0 = right after start, 0.5 = midway, 1.0 = right before landing on the icon slot.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -93,7 +93,7 @@
 			<key>max</key>
 			<real>1.0</real>
 			<key>default</key>
-			<real>0.85</real>
+			<real>0.72</real>
 			<key>showValue</key>
 			<true/>
 		</dict>

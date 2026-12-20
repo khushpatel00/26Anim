@@ -215,10 +215,28 @@ static void Anim26ApplyIfArmed(SBFluidSwitcherViewController *switcherVC) {
     }
     if (armed.descriptor.direction == Anim26TransitionDirectionOpening) {
         [Anim26OpeningAnimator animateOpeningForPageView:pageView descriptor:armed.descriptor config:gConfig];
-        Anim26SyncIconOverlayForContainer(container, NO, gConfig.openDuration, gConfig.iconRevealTiming);
+        Anim26SyncIconOverlayForContainer(
+            container,
+            pageView,
+            armed.descriptor,
+            gConfig,
+            NO,
+            gConfig.openDuration,
+            ^CGFloat(CGFloat t) {
+                return [Anim26OpeningAnimator evaluateOpeningCurveAtProgress:t startValue:0.68 peakValue:1.0];
+            });
     } else if (armed.descriptor.direction == Anim26TransitionDirectionClosing) {
         [Anim26ClosingAnimator animateClosingForPageView:pageView descriptor:armed.descriptor config:gConfig];
-        Anim26SyncIconOverlayForContainer(container, YES, gConfig.closeDuration, gConfig.iconRevealTiming);
+        Anim26SyncIconOverlayForContainer(
+            container,
+            pageView,
+            armed.descriptor,
+            gConfig,
+            YES,
+            gConfig.closeDuration,
+            ^CGFloat(CGFloat t) {
+                return [Anim26ClosingAnimator evaluateClosingCurveAtProgress:t startValue:0.0 peakValue:1.0];
+            });
     }
 }
 
@@ -290,6 +308,7 @@ static void Anim26ApplyIfArmed(SBFluidSwitcherViewController *switcherVC) {
 
 - (void)layoutStateTransitionCoordinator:(id)coordinator transitionDidEndWithTransitionContext:(id)context {
     Anim26ClearArmedTransition(self);
+    Anim26ClearStaleSwitcherAnimationsExcept(self, nil);
     %orig;
 }
 

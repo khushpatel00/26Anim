@@ -17,6 +17,7 @@ NSString * const kAnim26TranslateXAnimationKey = @"com.khushcodes.26anim.transX"
 NSString * const kAnim26TranslateYAnimationKey = @"com.khushcodes.26anim.transY";
 NSString * const kAnim26MeshAnimationKey = @"com.khushcodes.26anim.mesh";
 NSString * const kAnim26IconOpacityAnimationKey = @"com.khushcodes.26anim.iconOpacity";
+NSString * const kAnim26PageOpacityAnimationKey = @"com.khushcodes.26anim.pageOpacity";
 
 static const void *kAnim26SavedSublayerTransformKey = &kAnim26SavedSublayerTransformKey;
 static const void *kAnim26LayerGenerationKey = &kAnim26LayerGenerationKey;
@@ -43,7 +44,28 @@ static const void *kAnim26OverlayPlanKey = &kAnim26OverlayPlanKey;
     if (![layer animationForKey:kAnim26PitchAnimationKey] &&
         ![layer animationForKey:kAnim26ScaleXAnimationKey] &&
         ![layer animationForKey:kAnim26MeshAnimationKey]) {
-        Anim26ClearAnimationsAndPerspectiveForLayer(layer);
+        // Restore transform/mesh/sublayerTransform immediately when the motion completes,
+        // while preserving any forwards-filled closing pageOpacity until container teardown/reuse.
+        [layer removeAnimationForKey:kAnim26PitchAnimationKey];
+        [layer removeAnimationForKey:kAnim26YawAnimationKey];
+        [layer removeAnimationForKey:kAnim26ZOffsetAnimationKey];
+        [layer removeAnimationForKey:kAnim26ScaleAnimationKey];
+        [layer removeAnimationForKey:kAnim26ScaleXAnimationKey];
+        [layer removeAnimationForKey:kAnim26ScaleYAnimationKey];
+        [layer removeAnimationForKey:kAnim26TranslateXAnimationKey];
+        [layer removeAnimationForKey:kAnim26TranslateYAnimationKey];
+        [layer removeAnimationForKey:kAnim26MeshAnimationKey];
+        if (Anim26SupportsMeshTransform()) {
+            [layer setValue:nil forKey:@"meshTransform"];
+        }
+        CALayer *parent = layer.superlayer;
+        if (parent) {
+            NSValue *saved = objc_getAssociatedObject(parent, kAnim26SavedSublayerTransformKey);
+            if (saved) {
+                parent.sublayerTransform = [saved CATransform3DValue];
+                objc_setAssociatedObject(parent, kAnim26SavedSublayerTransformKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+        }
     }
 }
 
@@ -118,6 +140,8 @@ void Anim26ClearAnimationsAndPerspectiveForLayer(CALayer *pageLayer) {
     [pageLayer removeAnimationForKey:kAnim26TranslateXAnimationKey];
     [pageLayer removeAnimationForKey:kAnim26TranslateYAnimationKey];
     [pageLayer removeAnimationForKey:kAnim26MeshAnimationKey];
+    [pageLayer removeAnimationForKey:kAnim26IconOpacityAnimationKey];
+    [pageLayer removeAnimationForKey:kAnim26PageOpacityAnimationKey];
 
     if (Anim26SupportsMeshTransform()) {
         [pageLayer setValue:nil forKey:@"meshTransform"];
@@ -143,12 +167,11 @@ NSArray<NSNumber *> *Anim26BuildIconRevealOpacityValues(
 
     if (isClosing) {
         // Closing (App -> Icon):
-        // r = 0.0 -> fades in immediately right after close starts (t = 0.00..0.16)
-        // r = 0.5 -> stays invisible until midway (t = 0.42..0.58)
-        // r = 1.0 -> stays invisible across entire contraction, fades in only at end (t = 0.84..0.99)
-        CGFloat tStart = 0.84 * r;
-        CGFloat tEnd = fmin(0.99, tStart + 0.16);
-        CGFloat span = fmax(0.04, tEnd - tStart);
+        // Smooth 0.24 cross-dissolve window positioned by r in [0.0, 1.0].
+        // r = 0.0 -> [0.00, 0.24], r = 0.5 -> [0.37, 0.61], r = 0.72 -> [0.533, 0.773], r = 1.0 -> [0.74, 0.98]
+        CGFloat tStart = 0.74 * r;
+        CGFloat tEnd = fmin(0.99, tStart + 0.24);
+        CGFloat span = fmax(0.06, tEnd - tStart);
         for (NSUInteger i = 0; i <= n; i++) {
             CGFloat t = (CGFloat)i / (CGFloat)n;
             CGFloat alpha = 0.0;
@@ -166,12 +189,12 @@ NSArray<NSNumber *> *Anim26BuildIconRevealOpacityValues(
         }
     } else {
         // Opening (Icon -> App):
-        // r = 1.0 -> clears icon immediately right at launch start (t <= 0.14) so app unfolds unobstructed
-        // r = 0.5 -> clears icon around midway (t = 0.32..0.48)
-        // r = 0.0 -> keeps icon visible longest (t = 0.66..0.82)
-        CGFloat clearEnd = 0.14 + 0.68 * (1.0 - r);
-        CGFloat clearStart = fmax(0.0, clearEnd - 0.16);
-        CGFloat span = fmax(0.04, clearEnd - clearStart);
+        // r = 1.0 -> clears icon cleanly at launch start [0.00, 0.22]
+        // r = 0.5 -> clears icon around midway [0.30, 0.52]
+        // r = 0.0 -> keeps icon visible longest [0.60, 0.82]
+        CGFloat clearEnd = 0.22 + 0.60 * (1.0 - r);
+        CGFloat clearStart = fmax(0.0, clearEnd - 0.22);
+        CGFloat span = fmax(0.06, clearEnd - clearStart);
         for (NSUInteger i = 0; i <= n; i++) {
             CGFloat t = (CGFloat)i / (CGFloat)n;
             CGFloat alpha = 0.0;
@@ -184,6 +207,56 @@ NSArray<NSNumber *> *Anim26BuildIconRevealOpacityValues(
                 alpha = 0.0;
             }
             if (i == n) alpha = 0.0;
+            [values addObject:@(alpha)];
+        }
+    }
+
+    return values;
+}
+
+NSArray<NSNumber *> *Anim26BuildPageDissolveOpacityValues(
+    BOOL isClosing,
+    CGFloat revealTiming,
+    NSUInteger steps) {
+    NSUInteger n = (steps < 4) ? 4 : steps;
+    CGFloat r = isnan(revealTiming) || isinf(revealTiming) ? 0.72 : fmax(0.0, fmin(1.0, revealTiming));
+    NSMutableArray<NSNumber *> *values = [NSMutableArray arrayWithCapacity:n + 1];
+
+    if (isClosing) {
+        // Complementary fade-out of the app window as the icon dissolves in over [tStart, tEnd].
+        // Uses pow(s, 1.35) so total perceived coverage remains solid mid-blend before hitting 0.0 cleanly.
+        CGFloat tStart = 0.74 * r;
+        CGFloat tEnd = fmin(0.99, tStart + 0.24);
+        CGFloat span = fmax(0.06, tEnd - tStart);
+        for (NSUInteger i = 0; i <= n; i++) {
+            CGFloat t = (CGFloat)i / (CGFloat)n;
+            CGFloat alpha = 1.0;
+            if (t >= tEnd) {
+                alpha = 0.0;
+            } else if (t > tStart) {
+                CGFloat u = fmax(0.0, fmin(1.0, (t - tStart) / span));
+                CGFloat s = Anim26SmoothStep(u);
+                alpha = 1.0 - pow(s, 1.35);
+            }
+            if (i == n) alpha = 0.0;
+            [values addObject:@(alpha)];
+        }
+    } else {
+        // Complementary bloom of the app window from 0.0 -> 1.0 across [clearStart, clearEnd].
+        CGFloat clearEnd = 0.22 + 0.60 * (1.0 - r);
+        CGFloat clearStart = fmax(0.0, clearEnd - 0.22);
+        CGFloat span = fmax(0.06, clearEnd - clearStart);
+        for (NSUInteger i = 0; i <= n; i++) {
+            CGFloat t = (CGFloat)i / (CGFloat)n;
+            CGFloat alpha = 1.0;
+            if (t <= clearStart) {
+                alpha = 0.0;
+            } else if (t < clearEnd) {
+                CGFloat u = fmax(0.0, fmin(1.0, (t - clearStart) / span));
+                CGFloat s = Anim26SmoothStep(u);
+                alpha = pow(s, 0.75);
+            }
+            if (i == n) alpha = 1.0;
             [values addObject:@(alpha)];
         }
     }
@@ -213,6 +286,31 @@ void Anim26ApplyIconRevealOpacityToLayer(
 void Anim26ClearIconRevealOpacityFromLayer(CALayer *iconLayer) {
     if (!iconLayer) return;
     [iconLayer removeAnimationForKey:kAnim26IconOpacityAnimationKey];
+}
+
+void Anim26ApplyPageDissolveOpacityToLayer(
+    CALayer *pageLayer,
+    BOOL isClosing,
+    CFTimeInterval duration,
+    CGFloat revealTiming) {
+    if (!pageLayer || duration <= 0.02) return;
+    [pageLayer removeAnimationForKey:kAnim26PageOpacityAnimationKey];
+
+    NSArray<NSNumber *> *values = Anim26BuildPageDissolveOpacityValues(isClosing, revealTiming, 16);
+    CAKeyframeAnimation *opacityAnim = [CAKeyframeAnimation animationWithKeyPath:@"opacity"];
+    opacityAnim.values = values;
+    opacityAnim.duration = duration;
+    opacityAnim.additive = NO;
+    opacityAnim.calculationMode = kCAAnimationLinear;
+    if (isClosing) {
+        // Hold 0.0 through container teardown so pageView never flashes back at t=1.0.
+        opacityAnim.removedOnCompletion = NO;
+        opacityAnim.fillMode = kCAFillModeForwards;
+    } else {
+        opacityAnim.removedOnCompletion = YES;
+        opacityAnim.fillMode = kCAFillModeRemoved;
+    }
+    [pageLayer addAnimation:opacityAnim forKey:kAnim26PageOpacityAnimationKey];
 }
 
 void Anim26AttachDeformationAnimationsToLayer(
@@ -257,20 +355,23 @@ static inline CGFloat Anim26BlendInterrupted(CGFloat t, CGFloat startVal, CGFloa
     return targetVal + (startVal - targetVal) * blend;
 }
 
-void Anim26ApplySampledDeformationToLayer(
-    CALayer *pageLayer,
+void Anim26ApplySampledDeformationToLayerWithReferenceSize(
+    CALayer *targetLayer,
+    CGSize referenceSize,
     Anim26TransitionDescriptor descriptor,
     Anim26Config config,
     CFTimeInterval duration,
     BOOL isClosing,
     CGFloat (^intensityCurve)(CGFloat t)) {
-    if (!pageLayer || !config.enabled || !intensityCurve) return;
+    if (!targetLayer || !config.enabled || !intensityCurve) return;
 
     static const NSUInteger kScalarSteps = 16;
     static const NSUInteger kMeshSteps = 8;
 
-    Anim26PresentationSample sample = Anim26SamplePresentationState(pageLayer);
-    CGSize layerSize = pageLayer.bounds.size;
+    Anim26PresentationSample sample = Anim26SamplePresentationState(targetLayer);
+    CGSize layerSize = (referenceSize.width > 1.0 && referenceSize.height > 1.0)
+                           ? referenceSize
+                           : targetLayer.bounds.size;
 
     CGFloat multiAppFactor = descriptor.isSplitOrMultiApp ? config.splitViewTiltScale : 1.0;
     CGFloat switcherFactor = descriptor.isFromSwitcher ? 0.68 : 1.0;
@@ -322,7 +423,7 @@ void Anim26ApplySampledDeformationToLayer(
     }
 
     Anim26AttachDeformationAnimationsToLayer(
-        pageLayer,
+        targetLayer,
         config.perspectiveDistance,
         Anim26BuildAdditiveKeyframeAnimation(@"transform.rotation.x", duration, pitchValues),
         Anim26BuildAdditiveKeyframeAnimation(@"transform.rotation.y", duration, yawValues),
@@ -332,6 +433,24 @@ void Anim26ApplySampledDeformationToLayer(
         Anim26BuildAdditiveKeyframeAnimation(@"transform.translation.x", duration, transXValues),
         Anim26BuildAdditiveKeyframeAnimation(@"transform.translation.y", duration, transYValues),
         meshAnim);
+}
+
+void Anim26ApplySampledDeformationToLayer(
+    CALayer *pageLayer,
+    Anim26TransitionDescriptor descriptor,
+    Anim26Config config,
+    CFTimeInterval duration,
+    BOOL isClosing,
+    CGFloat (^intensityCurve)(CGFloat t)) {
+    if (!pageLayer) return;
+    Anim26ApplySampledDeformationToLayerWithReferenceSize(
+        pageLayer,
+        pageLayer.bounds.size,
+        descriptor,
+        config,
+        duration,
+        isClosing,
+        intensityCurve);
 }
 
 Anim26PresentationSample Anim26SamplePresentationState(CALayer *pageLayer) {
@@ -445,10 +564,13 @@ void Anim26ClearAnimationsAndPerspectiveForPageView(UIView *pageView) {
 }
 
 @interface Anim26OverlayRevealPlan : NSObject
+@property (nonatomic, weak, nullable) UIView *pageView;
+@property (nonatomic, assign) Anim26TransitionDescriptor descriptor;
+@property (nonatomic, assign) Anim26Config config;
 @property (nonatomic, assign) BOOL isClosing;
 @property (nonatomic, assign) CFTimeInterval duration;
 @property (nonatomic, assign) CFTimeInterval startTime;
-@property (nonatomic, assign) CGFloat revealTiming;
+@property (nonatomic, copy, nullable) Anim26IntensityCurveBlock intensityCurve;
 @property (nonatomic, assign) BOOL applied;
 @end
 
@@ -504,28 +626,61 @@ static UIView * _Nullable Anim26InnerIconViewForOverlay(UIView *overlayView) {
     return nil;
 }
 
+static void Anim26ExecuteUnifiedOverlayMorph(
+    UIView *overlayView,
+    Anim26OverlayRevealPlan *plan,
+    CFTimeInterval remainingDuration) {
+    if (!overlayView || !plan || remainingDuration <= 0.02) return;
+
+    UIView *pageView = plan.pageView;
+    // Unify geometry: apply the identical spatial transform + mesh onto overlayView so
+    // the app window and emerging icon move, tilt, and taper as one card (unless pageView is already inside overlayView).
+    if (pageView && ![pageView isDescendantOfView:overlayView] && plan.intensityCurve) {
+        Anim26ApplySampledDeformationToLayerWithReferenceSize(
+            overlayView.layer,
+            pageView.bounds.size,
+            plan.descriptor,
+            plan.config,
+            remainingDuration,
+            plan.isClosing,
+            plan.intensityCurve);
+    }
+
+    // Cross-dissolve icon artwork in lockstep with app pageView opacity so the window turns into the icon.
+    UIView *iconTarget = Anim26InnerIconViewForOverlay(overlayView);
+    if (iconTarget) {
+        Anim26ApplyIconRevealOpacityToLayer(iconTarget.layer, plan.isClosing, remainingDuration, plan.config.iconRevealTiming);
+    }
+    if (pageView) {
+        Anim26ApplyPageDissolveOpacityToLayer(pageView.layer, plan.isClosing, remainingDuration, plan.config.iconRevealTiming);
+    }
+    plan.applied = YES;
+}
+
 void Anim26SyncIconOverlayForContainer(
     SBFluidSwitcherItemContainer *container,
+    UIView *pageView,
+    Anim26TransitionDescriptor descriptor,
+    Anim26Config config,
     BOOL isClosing,
     CFTimeInterval duration,
-    CGFloat revealTiming) {
+    Anim26IntensityCurveBlock _Nullable intensityCurve) {
     if (!container) return;
 
     Anim26OverlayRevealPlan *plan = [[Anim26OverlayRevealPlan alloc] init];
+    plan.pageView = pageView;
+    plan.descriptor = descriptor;
+    plan.config = config;
     plan.isClosing = isClosing;
     plan.duration = duration;
     plan.startTime = CACurrentMediaTime();
-    plan.revealTiming = revealTiming;
+    plan.intensityCurve = intensityCurve;
     plan.applied = NO;
     objc_setAssociatedObject(container, kAnim26OverlayPlanKey, plan, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
     UIView *overlayView = Anim26IconOverlayViewForContainer(container);
     if (overlayView) {
-        UIView *iconTarget = Anim26InnerIconViewForOverlay(overlayView);
-        if (iconTarget) {
-            Anim26ApplyIconRevealOpacityToLayer(iconTarget.layer, isClosing, duration, revealTiming);
-            plan.applied = YES;
-        }
+        Anim26ExecuteUnifiedOverlayMorph(overlayView, plan, duration);
     }
 }
 
@@ -559,12 +714,8 @@ void Anim26ApplyIconOverlayIfPlannedForOverlayView(UIView *overlayView) {
         return;
     }
 
-    UIView *iconTarget = Anim26InnerIconViewForOverlay(overlayView);
-    if (!iconTarget) return;
-
     CFTimeInterval remaining = fmax(0.08, plan.duration - elapsed);
-    Anim26ApplyIconRevealOpacityToLayer(iconTarget.layer, plan.isClosing, remaining, plan.revealTiming);
-    plan.applied = YES;
+    Anim26ExecuteUnifiedOverlayMorph(overlayView, plan, remaining);
 }
 
 void Anim26ClearAllAnimationsForItemContainer(SBFluidSwitcherItemContainer *container) {
@@ -578,6 +729,7 @@ void Anim26ClearAllAnimationsForItemContainer(SBFluidSwitcherItemContainer *cont
 
     UIView *overlayView = Anim26IconOverlayViewForContainer(container);
     if (overlayView) {
+        Anim26ClearAnimationsAndPerspectiveForLayer(overlayView.layer);
         UIView *iconTarget = Anim26InnerIconViewForOverlay(overlayView);
         if (iconTarget) {
             Anim26ClearIconRevealOpacityFromLayer(iconTarget.layer);

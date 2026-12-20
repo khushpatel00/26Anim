@@ -22,7 +22,7 @@ Anim26Config Anim26DefaultConfig(void) {
         .speedMultiplier = 1.0,
         .tiltMultiplier = 1.0,
         .deformationStrength = 1.0,
-        .iconRevealTiming = 0.85,
+        .iconRevealTiming = 0.72,
 
         // Complementary perspective tilt (secondary to directional deformation).
         .openMaxPitchRadians = Anim26DegToRad(9.0),
@@ -49,7 +49,7 @@ NSDictionary<NSString *, id> *Anim26DefaultPreferencesDictionary(void) {
         @"speedMultiplier": @1.0,
         @"tiltMultiplier": @1.0,
         @"deformationStrength": @1.0,
-        @"iconRevealTiming": @0.85,
+        @"iconRevealTiming": @0.72,
         @"openTiltDegrees": @9.0,
         @"closeTiltDegrees": @9.0,
         @"basePitchDegrees": @3.2,
@@ -82,7 +82,7 @@ Anim26Config Anim26ConfigFromDictionary(NSDictionary *prefs) {
     CGFloat speed = Anim26ClampCGFloat(Anim26ReadDouble(prefs, @"speedMultiplier", 1.0), 0.20, 3.00);
     CGFloat tilt = Anim26ClampCGFloat(Anim26ReadDouble(prefs, @"tiltMultiplier", 1.0), 0.0, 2.50);
     CGFloat deform = Anim26ClampCGFloat(Anim26ReadDouble(prefs, @"deformationStrength", 1.0), 0.0, 2.00);
-    CGFloat iconReveal = Anim26ClampCGFloat(Anim26ReadDouble(prefs, @"iconRevealTiming", 0.85), 0.0, 1.00);
+    CGFloat iconReveal = Anim26ClampCGFloat(Anim26ReadDouble(prefs, @"iconRevealTiming", 0.72), 0.0, 1.00);
     cfg.speedMultiplier = speed;
     cfg.tiltMultiplier = tilt;
     cfg.deformationStrength = deform;

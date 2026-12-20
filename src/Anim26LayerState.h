@@ -34,6 +34,9 @@ extern NSString * const kAnim26TranslateXAnimationKey;
 extern NSString * const kAnim26TranslateYAnimationKey;
 extern NSString * const kAnim26MeshAnimationKey;
 extern NSString * const kAnim26IconOpacityAnimationKey;
+extern NSString * const kAnim26PageOpacityAnimationKey;
+
+typedef CGFloat (^Anim26IntensityCurveBlock)(CGFloat t);
 
 /// Shared smooth interpolation helpers.
 CGFloat Anim26SmoothStep(CGFloat t);
@@ -49,6 +52,16 @@ CAKeyframeAnimation *Anim26BuildAdditiveKeyframeAnimation(
 CAKeyframeAnimation *Anim26BuildMeshKeyframeAnimation(
     CFTimeInterval duration,
     NSArray *meshValues);
+
+/// Shared sampled deformation builder & attacher using an explicit reference frame size.
+void Anim26ApplySampledDeformationToLayerWithReferenceSize(
+    CALayer *targetLayer,
+    CGSize referenceSize,
+    Anim26TransitionDescriptor descriptor,
+    Anim26Config config,
+    CFTimeInterval duration,
+    BOOL isClosing,
+    CGFloat (^intensityCurve)(CGFloat t));
 
 /// Shared sampled deformation builder & attacher used by Opening and Closing animators.
 void Anim26ApplySampledDeformationToLayer(
@@ -86,6 +99,13 @@ NSArray<NSNumber *> *Anim26BuildIconRevealOpacityValues(
     CGFloat revealTiming,
     NSUInteger steps);
 
+/// Evaluates complementary app page opacity keyframe values so the app window smoothly
+/// cross-dissolves into the icon instead of remaining opaque behind it.
+NSArray<NSNumber *> *Anim26BuildPageDissolveOpacityValues(
+    BOOL isClosing,
+    CGFloat revealTiming,
+    NSUInteger steps);
+
 /// Applies or clears the icon reveal timing opacity animation on an icon layer.
 void Anim26ApplyIconRevealOpacityToLayer(
     CALayer *iconLayer,
@@ -93,6 +113,13 @@ void Anim26ApplyIconRevealOpacityToLayer(
     CFTimeInterval duration,
     CGFloat revealTiming);
 void Anim26ClearIconRevealOpacityFromLayer(CALayer *iconLayer);
+
+/// Applies complementary page window cross-dissolve animation on a page layer when an icon overlay exists.
+void Anim26ApplyPageDissolveOpacityToLayer(
+    CALayer *pageLayer,
+    BOOL isClosing,
+    CFTimeInterval duration,
+    CGFloat revealTiming);
 
 /// Samples current live presentation-layer tilt/translation/depth/scale if an animation is mid-flight.
 Anim26PresentationSample Anim26SamplePresentationState(CALayer *pageLayer);
@@ -112,12 +139,15 @@ void Anim26ClearAnimationsAndPerspectiveForPageView(UIView *pageView);
 /// Returns YES if pageView is visible with non-zero alpha and valid bounds for animation.
 BOOL Anim26PageViewIsReadyForAnimation(UIView *pageView);
 
-/// Records active icon reveal plan on container and applies it immediately if overlay is already present.
+/// Records active unified morph plan on container and applies it immediately if overlay is already present.
 void Anim26SyncIconOverlayForContainer(
     SBFluidSwitcherItemContainer *container,
+    UIView *pageView,
+    Anim26TransitionDescriptor descriptor,
+    Anim26Config config,
     BOOL isClosing,
     CFTimeInterval duration,
-    CGFloat revealTiming);
+    Anim26IntensityCurveBlock _Nullable intensityCurve);
 
 /// Called by SBFluidSwitcherIconOverlayView lifecycle hooks to pick up an active container reveal plan.
 void Anim26ApplyIconOverlayIfPlannedForOverlayView(UIView *overlayView);
