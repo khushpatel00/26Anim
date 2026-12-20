@@ -349,21 +349,83 @@ static void Anim26ApplyIfArmed(SBFluidSwitcherViewController *switcherVC) {
     return Anim26ScaledFluidSettings(%orig);
 }
 
-- (id)homeScreenScaleSettings {
+- (id)appToSwitcherCornerRadiusSettings {
     return Anim26ScaledFluidSettings(%orig);
 }
 
-- (id)homeScreenOpacitySettings {
+- (id)iconFadeInSettings {
     return Anim26ScaledFluidSettings(%orig);
 }
 
-- (id)wallpaperScaleSettings {
+- (id)switcherZoomDownIconFadeOutSettings {
+    return Anim26ScaledFluidSettings(%orig);
+}
+
+- (id)floatingDockIconFadeSettings {
+    return Anim26ScaledFluidSettings(%orig);
+}
+
+- (id)centerZoomOpacitySettings {
     return Anim26ScaledFluidSettings(%orig);
 }
 
 %end
 
 %end // SpringBoardFluidSpeedHooks
+
+%group SpringBoardAttributesSpeedHooks
+
+%hook SBSwitcherAnimationAttributes
+
+- (id)layoutSettings {
+    return Anim26ScaledFluidSettings(%orig);
+}
+
+- (id)positionSettings {
+    return Anim26ScaledFluidSettings(%orig);
+}
+
+- (id)scaleSettings {
+    return Anim26ScaledFluidSettings(%orig);
+}
+
+- (id)cornerRadiusSettings {
+    return Anim26ScaledFluidSettings(%orig);
+}
+
+- (id)clippingSettings {
+    return Anim26ScaledFluidSettings(%orig);
+}
+
+%end
+
+%end // SpringBoardAttributesSpeedHooks
+
+%group SpringBoardIconOverlayHooks
+
+%hook SBFluidSwitcherIconOverlayView
+
+- (void)_setUpIconCrossfadeAnimatableProperty {
+    if (gConfig.enabled) {
+        Ivar timingIvar = class_getInstanceVariable([self class], "_iconCrossfadeTimingFunction");
+        if (timingIvar) {
+            CAMediaTimingFunction *lateEase = [CAMediaTimingFunction functionWithControlPoints:0.84f :0.0f :0.98f :1.0f];
+            object_setIvar(self, timingIvar, lateEase);
+        }
+    }
+    %orig;
+    if (gConfig.enabled) {
+        Ivar timingIvar = class_getInstanceVariable([self class], "_iconCrossfadeTimingFunction");
+        if (timingIvar) {
+            CAMediaTimingFunction *lateEase = [CAMediaTimingFunction functionWithControlPoints:0.84f :0.0f :0.98f :1.0f];
+            object_setIvar(self, timingIvar, lateEase);
+        }
+    }
+}
+
+%end
+
+%end // SpringBoardIconOverlayHooks
 
 %ctor {
     NSString *bundleID = [[NSBundle mainBundle] bundleIdentifier];
@@ -410,5 +472,15 @@ static void Anim26ApplyIfArmed(SBFluidSwitcherViewController *switcherVC) {
     Class animSettingsClass = NSClassFromString(@"SBFluidSwitcherAnimationSettings");
     if (animSettingsClass && [animSettingsClass instancesRespondToSelector:@selector(zoomUpSettings)]) {
         %init(SpringBoardFluidSpeedHooks);
+    }
+
+    Class attrClass = NSClassFromString(@"SBSwitcherAnimationAttributes");
+    if (attrClass && [attrClass instancesRespondToSelector:@selector(cornerRadiusSettings)]) {
+        %init(SpringBoardAttributesSpeedHooks);
+    }
+
+    Class iconOverlayClass = NSClassFromString(@"SBFluidSwitcherIconOverlayView");
+    if (iconOverlayClass && [iconOverlayClass instancesRespondToSelector:@selector(_setUpIconCrossfadeAnimatableProperty)]) {
+        %init(SpringBoardIconOverlayHooks);
     }
 }

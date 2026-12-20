@@ -82,9 +82,23 @@ typedef NS_ENUM(NSInteger, SBUnlockedEnvironmentMode) {
 - (nullable SBFFluidBehaviorSettings *)iconZoomDownSettings;
 - (nullable SBFFluidBehaviorSettings *)centerZoomSettings;
 - (nullable SBFFluidBehaviorSettings *)launchAppFromSwitcherSettings;
-- (nullable SBFFluidBehaviorSettings *)homeScreenScaleSettings;
-- (nullable SBFFluidBehaviorSettings *)homeScreenOpacitySettings;
-- (nullable SBFFluidBehaviorSettings *)wallpaperScaleSettings;
+- (nullable SBFFluidBehaviorSettings *)appToSwitcherCornerRadiusSettings;
+- (nullable SBFFluidBehaviorSettings *)iconFadeInSettings;
+- (nullable SBFFluidBehaviorSettings *)switcherZoomDownIconFadeOutSettings;
+- (nullable SBFFluidBehaviorSettings *)floatingDockIconFadeSettings;
+- (nullable SBFFluidBehaviorSettings *)centerZoomOpacitySettings;
+@end
+
+@interface SBSwitcherAnimationAttributes : NSObject
+- (nullable SBFFluidBehaviorSettings *)layoutSettings;
+- (nullable SBFFluidBehaviorSettings *)positionSettings;
+- (nullable SBFFluidBehaviorSettings *)scaleSettings;
+- (nullable SBFFluidBehaviorSettings *)cornerRadiusSettings;
+- (nullable SBFFluidBehaviorSettings *)clippingSettings;
+@end
+
+@interface SBFluidSwitcherIconOverlayView : UIView
+- (void)_setUpIconCrossfadeAnimatableProperty;
 @end
 
 NS_ASSUME_NONNULL_END
