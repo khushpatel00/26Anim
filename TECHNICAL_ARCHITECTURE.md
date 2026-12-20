@@ -1,4 +1,4 @@
-# Technical Architecture (`26Anim v0.4.0`)
+# Technical Architecture (`26Anim v0.4.1`)
 
 ## 1. SpringBoard Transition Integration
 
@@ -19,9 +19,9 @@ SBFluidSwitcherViewController
   ├── _layoutVisibleItemsWithBehaviorMode:completion: / _updateVisibleItemsLayoutAndStyleWithBehaviorMode:completion:
   │     └── Classifies direction & triggers Anim26OpeningAnimator / Anim26ClosingAnimator
   └── SBFluidSwitcherAnimationSettings & SBFluidSwitcherIconOverlayView
-        ├── Scales transition, cornerRadius, clipping, and icon-fade SBFFluidBehaviorSettings by speedMultiplier
+        ├── Scales zoom, cornerRadius, and launch SBFFluidBehaviorSettings by speedMultiplier
         ├── Excludes homeScreenOpacitySettings, homeScreenScaleSettings, and wallpaperScaleSettings from slowdown
-        └── Applies delayed _iconCrossfadeTimingFunction (0.84, 0.0, 0.98, 1.0) on icon crossfade overlay
+        └── Syncs inner _iconOverlayView.layer opacity envelope to live iconRevealTiming slider (0.0..1.0)
 ```
 
 ## 2. Continuous Position Classification (`Anim26PositionClassifier`)
@@ -41,7 +41,7 @@ Instead of rotating a rigid rectangle around its center, `Anim26DeformationGeome
 1. **`CAMeshTransform` (`4x4` quad faces / `25` vertices, `kCADepthNormalizationNone`, `subdivisionSteps = 1`):**
    - Uses `dispatch_once`-cached static `const` face topology and explicit `subdivisionSteps = 1` so A8X GPU tessellation stays constant-cost instead of QuartzCore's `-1` recursive default.
    - Attached only when `hasValidIconFrame == YES` and `Anim26PageViewIsReadyForAnimation(pageView)` returns `YES` (avoiding `CABackdropLayer` warp over black on App Library / Spotlight launches).
-   - **Monotonic Transverse Pinch & Axial Pull:** `pinchFraction <= 0.40` pulls vertices cleanly toward `(u_icon, v_icon)` along `nHat = (-hy, hx)` alongside a gentle monotonic axial contraction (`<= 0.045`), staying inside `[0, 1]^2` without U-bowl distortion.
+   - **Monotonic Transverse Pinch & Axial Pull:** `pinchFraction <= 0.54` pulls vertices strongly toward `(u_icon, v_icon)` along `nHat = (-hy, hx)` alongside monotonic axial contraction, staying inside `[0, 1]^2` without U-bowl distortion.
 2. **Non-Uniform Scaling & Directional Translation:**
    - Independent `transform.scale.x` and `transform.scale.y` squeeze the transverse axis relative to the travel axis in Landscape and Portrait, while diagonal corners contract along both axes smoothly.
    - Directional `transform.translation.x` and `transform.translation.y` pull the leading edge toward the icon.
@@ -50,6 +50,7 @@ Instead of rotating a rigid rectangle around its center, `Anim26DeformationGeome
 
 ## 4. Opening / Closing Symmetry & Interruption Safety
 
-- **Closing (`0.92s / speed`):** Smoothstep accelerates to peak deformation `1.0` over `t ∈ [0, 0.35]`, sustains directional funneling (`0.95 -> 0.88`) through `t = 0.78` while approaching the icon, then relaxes smoothly to `0.0` at `t = 1.0`.
-- **Opening (`0.88s / speed`):** Starts cleanly near peak deformation (`0.82 -> 1.0` by `t = 0.25`) as the icon unfolds, then smoothly settles to `0.0` at `t = 1.0` (`17` scalar samples / `9` mesh samples).
-- **Cleanup:** `Anim26CleanupDelegate` uses a per-layer monotonic generation counter to clear `meshTransform = nil` and restore `parent.sublayerTransform`; `Anim26ClearStaleSwitcherAnimationsExcept` cleans up competing switcher containers on rapid switches and in `_cancelInProcessAnimations`; and `-[SBFluidSwitcherItemContainer prepareForReuse]` cleans up immediately on cell recycling.
+- **Closing (`0.58s / speed`):** Smoothstep accelerates to peak deformation `1.0` over `t ∈ [0, 0.30]`, holds strong directional taper (`1.0 -> 0.78`) through `t = 0.76`, then eases smoothly to `0.0` at `t = 1.0`.
+- **Opening (`0.56s / speed`):** Starts tapered at `0.68 -> 1.0` by `t = 0.18` as the app emerges, then unfolds cleanly to `0.0` at `t = 0.94` (`17` scalar samples / `9` mesh samples).
+- **Icon Reveal Control:** `Anim26BuildIconRevealOpacityValues` drives `_iconOverlayView.layer` opacity (`kAnim26IconOpacityAnimationKey`) via `iconRevealTiming` (`0.0` = immediately after start, `0.5` = midway, `1.0` = after window animation finishes, `0.85` default), leaving `_iconCrossfadeView` app content unobstructed.
+- **Cleanup:** `Anim26CleanupDelegate` uses a per-layer monotonic generation counter to clear `meshTransform = nil` and restore `parent.sublayerTransform`; `Anim26ClearStaleSwitcherAnimationsExcept` and `-[SBFluidSwitcherItemContainer prepareForReuse]` call `Anim26ClearAllAnimationsForItemContainer` to strip both page and icon animations.
