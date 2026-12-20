@@ -1,4 +1,4 @@
-# Technical Architecture (`26Anim v0.4.1`)
+# Technical Architecture (`26Anim v0.5.0`)
 
 ## 1. SpringBoard Transition Integration
 
@@ -52,5 +52,5 @@ Instead of rotating a rigid rectangle around its center, `Anim26DeformationGeome
 
 - **Closing (`0.58s / speed`):** Smoothstep accelerates to peak deformation `1.0` over `t ∈ [0, 0.30]`, holds strong directional taper (`1.0 -> 0.78`) through `t = 0.76`, then eases smoothly to `0.0` at `t = 1.0`.
 - **Opening (`0.56s / speed`):** Starts tapered at `0.68 -> 1.0` by `t = 0.18` as the app emerges, then unfolds cleanly to `0.0` at `t = 0.94` (`17` scalar samples / `9` mesh samples).
-- **Icon Reveal Control:** `Anim26BuildIconRevealOpacityValues` drives `_iconOverlayView.layer` opacity (`kAnim26IconOpacityAnimationKey`) via `iconRevealTiming` (`0.0` = immediately after start, `0.5` = midway, `1.0` = after window animation finishes, `0.85` default), leaving `_iconCrossfadeView` app content unobstructed.
-- **Cleanup:** `Anim26CleanupDelegate` uses a per-layer monotonic generation counter to clear `meshTransform = nil` and restore `parent.sublayerTransform`; `Anim26ClearStaleSwitcherAnimationsExcept` and `-[SBFluidSwitcherItemContainer prepareForReuse]` call `Anim26ClearAllAnimationsForItemContainer` to strip both page and icon animations.
+- **Unified App ↔ Icon Morph (`Anim26SyncIconOverlayForContainer`):** When an `SBFluidSwitcherIconOverlayView` exists, applies identical spatial transforms + mesh (using `pageView.bounds.size` reference geometry, guarded by `![pageView isDescendantOfView:overlayView]`) to `overlayView.layer`, while cross-dissolving `pageView.layer` opacity (`1.0 -> 0.0` on close with forwards hold, `0.0 -> 1.0` on open) in lockstep with `_iconOverlayView.layer` opacity (`iconRevealTiming`, `0.72` default).
+- **Cleanup:** `Anim26CleanupDelegate` clears transform/mesh animations and restores `parent.sublayerTransform` at motion stop (preserving forwards `pageOpacity = 0.0` until handoff), while `transitionDidEndWithTransitionContext:`, `_cancelInProcessAnimations`, and `-[SBFluidSwitcherItemContainer prepareForReuse]` invoke `Anim26ClearAllAnimationsForItemContainer` to strip all page and icon animations.

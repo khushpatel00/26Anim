@@ -1,4 +1,4 @@
-# Directional & Regression Test Matrix (`26Anim v0.4.1`)
+# Directional & Regression Test Matrix (`26Anim v0.5.0`)
 
 **Target Device:** iPad Air 2 Wi-Fi (`J81`, `arm64`)  
 **Target OS:** iPadOS 15.8.6 (Dopamine Rootless + ElleKit)  
