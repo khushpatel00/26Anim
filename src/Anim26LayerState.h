@@ -33,6 +33,7 @@ extern NSString * const kAnim26ScaleYAnimationKey;
 extern NSString * const kAnim26TranslateXAnimationKey;
 extern NSString * const kAnim26TranslateYAnimationKey;
 extern NSString * const kAnim26MeshAnimationKey;
+extern NSString * const kAnim26IconOpacityAnimationKey;
 
 /// Shared smooth interpolation helpers.
 CGFloat Anim26SmoothStep(CGFloat t);
@@ -78,6 +79,21 @@ void Anim26AttachDeformationAnimationsToLayer(
 /// Immediately removes active Anim26 animations, clears meshTransform, and restores parent sublayerTransform.
 void Anim26ClearAnimationsAndPerspectiveForLayer(CALayer *pageLayer);
 
+/// Evaluates icon overlay opacity keyframe values for [0.0..1.0] progress according to
+/// `revealTiming` (0.0 = immediately at start, 0.5 = midway, 1.0 = only at/after animation finish).
+NSArray<NSNumber *> *Anim26BuildIconRevealOpacityValues(
+    BOOL isClosing,
+    CGFloat revealTiming,
+    NSUInteger steps);
+
+/// Applies or clears the icon reveal timing opacity animation on an icon layer.
+void Anim26ApplyIconRevealOpacityToLayer(
+    CALayer *iconLayer,
+    BOOL isClosing,
+    CFTimeInterval duration,
+    CGFloat revealTiming);
+void Anim26ClearIconRevealOpacityFromLayer(CALayer *iconLayer);
+
 /// Samples current live presentation-layer tilt/translation/depth/scale if an animation is mid-flight.
 Anim26PresentationSample Anim26SamplePresentationState(CALayer *pageLayer);
 
@@ -95,6 +111,19 @@ void Anim26ClearAnimationsAndPerspectiveForPageView(UIView *pageView);
 
 /// Returns YES if pageView is visible with non-zero alpha and valid bounds for animation.
 BOOL Anim26PageViewIsReadyForAnimation(UIView *pageView);
+
+/// Records active icon reveal plan on container and applies it immediately if overlay is already present.
+void Anim26SyncIconOverlayForContainer(
+    SBFluidSwitcherItemContainer *container,
+    BOOL isClosing,
+    CFTimeInterval duration,
+    CGFloat revealTiming);
+
+/// Called by SBFluidSwitcherIconOverlayView lifecycle hooks to pick up an active container reveal plan.
+void Anim26ApplyIconOverlayIfPlannedForOverlayView(UIView *overlayView);
+
+/// Clears page view + icon overlay animations and overlay plan for an item container.
+void Anim26ClearAllAnimationsForItemContainer(SBFluidSwitcherItemContainer *container);
 
 /// Clears active Anim26 animations, meshes, and parent perspective across visible containers
 /// except for `activeAppLayout` (pass nil to clear all visible containers).

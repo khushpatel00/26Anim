@@ -451,6 +451,47 @@ static int test_regression_matrix_and_benchmark(void) {
     return 0;
 }
 
+static int test_icon_reveal_timing_slider(void) {
+    // Verify config defaults and bounds clamping [0.0, 1.0]
+    Anim26Config def = Anim26DefaultConfig();
+    CHECK_NEAR(def.iconRevealTiming, 0.85, 1e-6);
+
+    Anim26Config tooLow = Anim26ConfigFromDictionary(@{ @"iconRevealTiming": @(-0.5) });
+    CHECK_NEAR(tooLow.iconRevealTiming, 0.0, 1e-6);
+
+    Anim26Config tooHigh = Anim26ConfigFromDictionary(@{ @"iconRevealTiming": @(2.0) });
+    CHECK_NEAR(tooHigh.iconRevealTiming, 1.0, 1e-6);
+
+    // Closing: Start (0.0) reveals early, Midway (0.5) reveals near center, End (1.0) holds off until t >= 0.84
+    NSArray<NSNumber *> *closeStart = Anim26BuildIconRevealOpacityValues(YES, 0.0, 16);
+    NSArray<NSNumber *> *closeMid = Anim26BuildIconRevealOpacityValues(YES, 0.5, 16);
+    NSArray<NSNumber *> *closeEnd = Anim26BuildIconRevealOpacityValues(YES, 1.0, 16);
+    CHECK(closeStart.count == 17 && closeMid.count == 17 && closeEnd.count == 17);
+    CHECK([closeStart[0] doubleValue] > 0.1);
+    CHECK([closeStart[4] doubleValue] >= 0.99);  // visible by t=0.25
+    CHECK_NEAR([closeMid[4] doubleValue], 0.0, 1e-6); // still hidden at t=0.25
+    CHECK([closeMid[8] doubleValue] > 0.4 && [closeMid[10] doubleValue] >= 0.99); // midway fade
+    CHECK_NEAR([closeEnd[8] doubleValue], 0.0, 1e-6);  // hidden at t=0.50
+    CHECK_NEAR([closeEnd[13] doubleValue], 0.0, 1e-6); // still hidden at t=0.8125
+    CHECK_NEAR([closeEnd[16] doubleValue], 1.0, 1e-6); // finishes clean at 1.0
+
+    // Opening: End (1.0) clears icon quickly (t<=0.1875), Start (0.0) keeps it longer
+    NSArray<NSNumber *> *openStart = Anim26BuildIconRevealOpacityValues(NO, 0.0, 16);
+    NSArray<NSNumber *> *openEnd = Anim26BuildIconRevealOpacityValues(NO, 1.0, 16);
+    CHECK_NEAR([openEnd[0] doubleValue], 1.0, 1e-6);
+    CHECK_NEAR([openEnd[4] doubleValue], 0.0, 1e-6);   // cleared by t=0.25
+    CHECK([openStart[8] doubleValue] > 0.9);           // still visible midway when set to 0.0
+    CHECK_NEAR([openEnd[16] doubleValue], 0.0, 1e-6);  // ends clean at 0.0
+
+    // Layer attachment & cleanup
+    CALayer *iconLayer = [CALayer layer];
+    Anim26ApplyIconRevealOpacityToLayer(iconLayer, YES, 0.58, 0.85);
+    CHECK([iconLayer animationForKey:kAnim26IconOpacityAnimationKey] != nil);
+    Anim26ClearIconRevealOpacityFromLayer(iconLayer);
+    CHECK([iconLayer animationForKey:kAnim26IconOpacityAnimationKey] == nil);
+    return 0;
+}
+
 int main(void) {
     @autoreleasepool {
         if (test_config_sanitization() != 0) return 1;
@@ -460,6 +501,7 @@ int main(void) {
         if (test_quartzcore_layer_state_and_attachments() != 0) return 1;
         if (test_directional_deformation_geometry() != 0) return 1;
         if (test_regression_matrix_and_benchmark() != 0) return 1;
+        if (test_icon_reveal_timing_slider() != 0) return 1;
         printf("PASS: All %d unit assertions passed.\n", gAssertionsRun);
     }
     return 0;

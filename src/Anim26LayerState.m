@@ -16,9 +16,11 @@ NSString * const kAnim26ScaleYAnimationKey = @"com.khushcodes.26anim.scaleY";
 NSString * const kAnim26TranslateXAnimationKey = @"com.khushcodes.26anim.transX";
 NSString * const kAnim26TranslateYAnimationKey = @"com.khushcodes.26anim.transY";
 NSString * const kAnim26MeshAnimationKey = @"com.khushcodes.26anim.mesh";
+NSString * const kAnim26IconOpacityAnimationKey = @"com.khushcodes.26anim.iconOpacity";
 
 static const void *kAnim26SavedSublayerTransformKey = &kAnim26SavedSublayerTransformKey;
 static const void *kAnim26LayerGenerationKey = &kAnim26LayerGenerationKey;
+static const void *kAnim26OverlayPlanKey = &kAnim26OverlayPlanKey;
 
 @interface Anim26CleanupDelegate : NSObject <CAAnimationDelegate>
 @property (nonatomic, weak) CALayer *targetLayer;
@@ -129,6 +131,88 @@ void Anim26ClearAnimationsAndPerspectiveForLayer(CALayer *pageLayer) {
             objc_setAssociatedObject(parent, kAnim26SavedSublayerTransformKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
     }
+}
+
+NSArray<NSNumber *> *Anim26BuildIconRevealOpacityValues(
+    BOOL isClosing,
+    CGFloat revealTiming,
+    NSUInteger steps) {
+    NSUInteger n = (steps < 4) ? 4 : steps;
+    CGFloat r = isnan(revealTiming) || isinf(revealTiming) ? 0.85 : fmax(0.0, fmin(1.0, revealTiming));
+    NSMutableArray<NSNumber *> *values = [NSMutableArray arrayWithCapacity:n + 1];
+
+    if (isClosing) {
+        // Closing (App -> Icon):
+        // r = 0.0 -> fades in immediately right after close starts (t = 0.00..0.16)
+        // r = 0.5 -> stays invisible until midway (t = 0.42..0.58)
+        // r = 1.0 -> stays invisible across entire contraction, fades in only at end (t = 0.84..0.99)
+        CGFloat tStart = 0.84 * r;
+        CGFloat tEnd = fmin(0.99, tStart + 0.16);
+        CGFloat span = fmax(0.04, tEnd - tStart);
+        for (NSUInteger i = 0; i <= n; i++) {
+            CGFloat t = (CGFloat)i / (CGFloat)n;
+            CGFloat alpha = 0.0;
+            if (t >= tEnd) {
+                alpha = 1.0;
+            } else if (t > tStart || r <= 0.02) {
+                CGFloat u = (t - tStart) / span;
+                if (u < 0.0) u = 0.0;
+                if (u > 1.0) u = 1.0;
+                CGFloat base = (r <= 0.02 && i == 0) ? 0.15 : 0.0;
+                alpha = base + (1.0 - base) * Anim26SmoothStep(u);
+            }
+            if (i == n) alpha = 1.0;
+            [values addObject:@(alpha)];
+        }
+    } else {
+        // Opening (Icon -> App):
+        // r = 1.0 -> clears icon immediately right at launch start (t <= 0.14) so app unfolds unobstructed
+        // r = 0.5 -> clears icon around midway (t = 0.32..0.48)
+        // r = 0.0 -> keeps icon visible longest (t = 0.66..0.82)
+        CGFloat clearEnd = 0.14 + 0.68 * (1.0 - r);
+        CGFloat clearStart = fmax(0.0, clearEnd - 0.16);
+        CGFloat span = fmax(0.04, clearEnd - clearStart);
+        for (NSUInteger i = 0; i <= n; i++) {
+            CGFloat t = (CGFloat)i / (CGFloat)n;
+            CGFloat alpha = 0.0;
+            if (t <= clearStart) {
+                alpha = 1.0;
+            } else if (t < clearEnd) {
+                CGFloat u = (t - clearStart) / span;
+                alpha = 1.0 - Anim26SmoothStep(u);
+            } else {
+                alpha = 0.0;
+            }
+            if (i == n) alpha = 0.0;
+            [values addObject:@(alpha)];
+        }
+    }
+
+    return values;
+}
+
+void Anim26ApplyIconRevealOpacityToLayer(
+    CALayer *iconLayer,
+    BOOL isClosing,
+    CFTimeInterval duration,
+    CGFloat revealTiming) {
+    if (!iconLayer || duration <= 0.02) return;
+    [iconLayer removeAnimationForKey:kAnim26IconOpacityAnimationKey];
+
+    NSArray<NSNumber *> *values = Anim26BuildIconRevealOpacityValues(isClosing, revealTiming, 16);
+    CAKeyframeAnimation *opacityAnim = [CAKeyframeAnimation animationWithKeyPath:@"opacity"];
+    opacityAnim.values = values;
+    opacityAnim.duration = duration;
+    opacityAnim.additive = NO;
+    opacityAnim.calculationMode = kCAAnimationLinear;
+    opacityAnim.removedOnCompletion = YES;
+    opacityAnim.fillMode = kCAFillModeRemoved;
+    [iconLayer addAnimation:opacityAnim forKey:kAnim26IconOpacityAnimationKey];
+}
+
+void Anim26ClearIconRevealOpacityFromLayer(CALayer *iconLayer) {
+    if (!iconLayer) return;
+    [iconLayer removeAnimationForKey:kAnim26IconOpacityAnimationKey];
 }
 
 void Anim26AttachDeformationAnimationsToLayer(
@@ -360,6 +444,147 @@ void Anim26ClearAnimationsAndPerspectiveForPageView(UIView *pageView) {
     Anim26ClearAnimationsAndPerspectiveForLayer(pageView.layer);
 }
 
+@interface Anim26OverlayRevealPlan : NSObject
+@property (nonatomic, assign) BOOL isClosing;
+@property (nonatomic, assign) CFTimeInterval duration;
+@property (nonatomic, assign) CFTimeInterval startTime;
+@property (nonatomic, assign) CGFloat revealTiming;
+@property (nonatomic, assign) BOOL applied;
+@end
+
+@implementation Anim26OverlayRevealPlan
+@end
+
+static UIView * _Nullable Anim26IconOverlayViewForContainer(SBFluidSwitcherItemContainer *container) {
+    if (!container) return nil;
+    static Class overlayClass = Nil;
+    static Ivar overlayIvar = NULL;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        overlayClass = NSClassFromString(@"SBFluidSwitcherIconOverlayView");
+        Class containerCls = NSClassFromString(@"SBFluidSwitcherItemContainer");
+        if (containerCls) {
+            overlayIvar = class_getInstanceVariable(containerCls, "_iconOverlayView");
+        }
+    });
+    if (!overlayClass) return nil;
+    if (overlayIvar) {
+        id candidate = object_getIvar(container, overlayIvar);
+        if (candidate && [candidate isKindOfClass:overlayClass]) {
+            return (UIView *)candidate;
+        }
+    }
+    return Anim26FindSubviewOfClass(container, overlayClass, 0);
+}
+
+static UIView * _Nullable Anim26InnerIconViewForOverlay(UIView *overlayView) {
+    if (!overlayView) return nil;
+    static Ivar innerIconIvar = NULL;
+    static Ivar iconContainerIvar = NULL;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        Class overlayCls = NSClassFromString(@"SBFluidSwitcherIconOverlayView");
+        if (overlayCls) {
+            innerIconIvar = class_getInstanceVariable(overlayCls, "_iconOverlayView");
+            iconContainerIvar = class_getInstanceVariable(overlayCls, "_iconOverlayContainerView");
+        }
+    });
+    if (innerIconIvar) {
+        id candidate = object_getIvar(overlayView, innerIconIvar);
+        if ([candidate isKindOfClass:[UIView class]]) {
+            return (UIView *)candidate;
+        }
+    }
+    if (iconContainerIvar) {
+        id candidate = object_getIvar(overlayView, iconContainerIvar);
+        if ([candidate isKindOfClass:[UIView class]]) {
+            return (UIView *)candidate;
+        }
+    }
+    return nil;
+}
+
+void Anim26SyncIconOverlayForContainer(
+    SBFluidSwitcherItemContainer *container,
+    BOOL isClosing,
+    CFTimeInterval duration,
+    CGFloat revealTiming) {
+    if (!container) return;
+
+    Anim26OverlayRevealPlan *plan = [[Anim26OverlayRevealPlan alloc] init];
+    plan.isClosing = isClosing;
+    plan.duration = duration;
+    plan.startTime = CACurrentMediaTime();
+    plan.revealTiming = revealTiming;
+    plan.applied = NO;
+    objc_setAssociatedObject(container, kAnim26OverlayPlanKey, plan, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+
+    UIView *overlayView = Anim26IconOverlayViewForContainer(container);
+    if (overlayView) {
+        UIView *iconTarget = Anim26InnerIconViewForOverlay(overlayView);
+        if (iconTarget) {
+            Anim26ApplyIconRevealOpacityToLayer(iconTarget.layer, isClosing, duration, revealTiming);
+            plan.applied = YES;
+        }
+    }
+}
+
+void Anim26ApplyIconOverlayIfPlannedForOverlayView(UIView *overlayView) {
+    if (!overlayView) return;
+    static Class containerClass = Nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        containerClass = NSClassFromString(@"SBFluidSwitcherItemContainer");
+    });
+    if (!containerClass) return;
+
+    UIView *cursor = overlayView.superview;
+    int depth = 0;
+    SBFluidSwitcherItemContainer *container = nil;
+    while (cursor && depth < 4) {
+        if ([cursor isKindOfClass:containerClass]) {
+            container = (SBFluidSwitcherItemContainer *)cursor;
+            break;
+        }
+        cursor = cursor.superview;
+        depth++;
+    }
+    if (!container) return;
+
+    Anim26OverlayRevealPlan *plan = objc_getAssociatedObject(container, kAnim26OverlayPlanKey);
+    if (!plan || plan.applied) return;
+
+    CFTimeInterval elapsed = CACurrentMediaTime() - plan.startTime;
+    if (elapsed < 0.0 || elapsed > 0.28 || elapsed >= plan.duration * 0.5) {
+        return;
+    }
+
+    UIView *iconTarget = Anim26InnerIconViewForOverlay(overlayView);
+    if (!iconTarget) return;
+
+    CFTimeInterval remaining = fmax(0.08, plan.duration - elapsed);
+    Anim26ApplyIconRevealOpacityToLayer(iconTarget.layer, plan.isClosing, remaining, plan.revealTiming);
+    plan.applied = YES;
+}
+
+void Anim26ClearAllAnimationsForItemContainer(SBFluidSwitcherItemContainer *container) {
+    if (!container) return;
+    objc_setAssociatedObject(container, kAnim26OverlayPlanKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+
+    UIView *pageView = Anim26PageViewForItemContainer(container);
+    if (pageView) {
+        Anim26ClearAnimationsAndPerspectiveForPageView(pageView);
+    }
+
+    UIView *overlayView = Anim26IconOverlayViewForContainer(container);
+    if (overlayView) {
+        UIView *iconTarget = Anim26InnerIconViewForOverlay(overlayView);
+        if (iconTarget) {
+            Anim26ClearIconRevealOpacityFromLayer(iconTarget.layer);
+        }
+    }
+}
+
 void Anim26ClearStaleSwitcherAnimationsExcept(
     SBFluidSwitcherViewController *switcherVC,
     id _Nullable activeAppLayout) {
@@ -373,10 +598,7 @@ void Anim26ClearStaleSwitcherAnimationsExcept(
         }
         id container = containers[appLayout];
         if (container && (!containerClass || [container isKindOfClass:containerClass])) {
-            UIView *pageView = Anim26PageViewForItemContainer((SBFluidSwitcherItemContainer *)container);
-            if (pageView) {
-                Anim26ClearAnimationsAndPerspectiveForPageView(pageView);
-            }
+            Anim26ClearAllAnimationsForItemContainer((SBFluidSwitcherItemContainer *)container);
         }
     }
 }

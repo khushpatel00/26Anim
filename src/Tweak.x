@@ -31,9 +31,10 @@ static void Anim26LoadPreferences(void) {
         CFPreferencesCopyMultiple(NULL, domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost));
     gConfig = Anim26ConfigFromDictionary(prefs);
     if (gLog) {
-        os_log_info(gLog, "[Anim26] Reloaded prefs: enabled=%{public}d speed=%{public}.2f deform=%{public}.2f tilt=%{public}.2f persp=%{public}.0f mesh=%{public}d",
+        os_log_info(gLog, "[Anim26] Reloaded prefs: enabled=%{public}d speed=%{public}.2f deform=%{public}.2f iconReveal=%{public}.2f tilt=%{public}.2f persp=%{public}.0f mesh=%{public}d",
                     gConfig.enabled, (double)gConfig.speedMultiplier, (double)gConfig.deformationStrength,
-                    (double)gConfig.tiltMultiplier, (double)gConfig.perspectiveDistance, Anim26SupportsMeshTransform());
+                    (double)gConfig.iconRevealTiming, (double)gConfig.tiltMultiplier,
+                    (double)gConfig.perspectiveDistance, Anim26SupportsMeshTransform());
     }
 }
 
@@ -52,7 +53,9 @@ static void Anim26PrefsChangedCallback(CFNotificationCenterRef center,
     });
 }
 
-static SBFFluidBehaviorSettings *Anim26ScaledFluidSettings(SBFFluidBehaviorSettings *settings) {
+static SBFFluidBehaviorSettings *Anim26ScaledFluidSettingsWithSpeed(
+    SBFFluidBehaviorSettings *settings,
+    double speed) {
     if (!settings) return nil;
     if (![settings respondsToSelector:@selector(response)] ||
         ![settings respondsToSelector:@selector(setResponse:)]) {
@@ -68,13 +71,17 @@ static SBFFluidBehaviorSettings *Anim26ScaledFluidSettings(SBFFluidBehaviorSetti
     }
 
     double baseResponse = orig.doubleValue;
-    double speed = gConfig.enabled ? (double)gConfig.speedMultiplier : 1.0;
-    if (speed < 0.20) speed = 0.20;
-    double targetResponse = baseResponse / speed;
+    double safeSpeed = (speed < 0.20) ? 0.20 : speed;
+    double targetResponse = baseResponse / safeSpeed;
     if (fabs(settings.response - targetResponse) > 1e-4) {
         settings.response = targetResponse;
     }
     return settings;
+}
+
+static SBFFluidBehaviorSettings *Anim26ScaledFluidSettings(SBFFluidBehaviorSettings *settings) {
+    double speed = gConfig.enabled ? (double)gConfig.speedMultiplier : 1.0;
+    return Anim26ScaledFluidSettingsWithSpeed(settings, speed);
 }
 
 static Anim26ArmedTransition *Anim26GetArmedTransition(SBFluidSwitcherViewController *switcherVC) {
@@ -208,8 +215,10 @@ static void Anim26ApplyIfArmed(SBFluidSwitcherViewController *switcherVC) {
     }
     if (armed.descriptor.direction == Anim26TransitionDirectionOpening) {
         [Anim26OpeningAnimator animateOpeningForPageView:pageView descriptor:armed.descriptor config:gConfig];
+        Anim26SyncIconOverlayForContainer(container, NO, gConfig.openDuration, gConfig.iconRevealTiming);
     } else if (armed.descriptor.direction == Anim26TransitionDirectionClosing) {
         [Anim26ClosingAnimator animateClosingForPageView:pageView descriptor:armed.descriptor config:gConfig];
+        Anim26SyncIconOverlayForContainer(container, YES, gConfig.closeDuration, gConfig.iconRevealTiming);
     }
 }
 
@@ -228,10 +237,7 @@ static void Anim26ApplyIfArmed(SBFluidSwitcherViewController *switcherVC) {
 %hook SBFluidSwitcherItemContainer
 
 - (void)prepareForReuse {
-    UIView *pageView = Anim26PageViewForItemContainer(self);
-    if (pageView) {
-        Anim26ClearAnimationsAndPerspectiveForPageView(pageView);
-    }
+    Anim26ClearAllAnimationsForItemContainer(self);
     %orig;
 }
 
@@ -361,11 +367,23 @@ static void Anim26ApplyIfArmed(SBFluidSwitcherViewController *switcherVC) {
 }
 
 - (id)iconFadeInSettings {
-    return Anim26ScaledFluidSettings(%orig);
+    if (!gConfig.enabled) return Anim26ScaledFluidSettings(%orig);
+    // Speed up native icon fade-in when the user wants icon shown early (iconRevealTiming < 0.45),
+    // otherwise keep native timing and let kAnim26IconOpacityAnimationKey hold until target reveal.
+    double speed = (double)gConfig.speedMultiplier;
+    if (gConfig.iconRevealTiming < 0.45) {
+        speed = fmax(speed, speed * (1.0 + (0.45 - (double)gConfig.iconRevealTiming) * 2.4));
+    }
+    return Anim26ScaledFluidSettingsWithSpeed(%orig, speed);
 }
 
 - (id)switcherZoomDownIconFadeOutSettings {
-    return Anim26ScaledFluidSettings(%orig);
+    if (!gConfig.enabled) return Anim26ScaledFluidSettings(%orig);
+    // Never let icon linger slowly over an opening window when iconRevealTiming is late.
+    double speed = (gConfig.iconRevealTiming >= 0.5)
+                       ? fmax(1.0, (double)gConfig.speedMultiplier)
+                       : (double)gConfig.speedMultiplier;
+    return Anim26ScaledFluidSettingsWithSpeed(%orig, speed);
 }
 
 - (id)floatingDockIconFadeSettings {
@@ -380,56 +398,21 @@ static void Anim26ApplyIfArmed(SBFluidSwitcherViewController *switcherVC) {
 
 %end // SpringBoardFluidSpeedHooks
 
-%group SpringBoardAttributesSpeedHooks
-
-%hook SBSwitcherAnimationAttributes
-
-- (id)layoutSettings {
-    return Anim26ScaledFluidSettings(%orig);
-}
-
-- (id)positionSettings {
-    return Anim26ScaledFluidSettings(%orig);
-}
-
-- (id)scaleSettings {
-    return Anim26ScaledFluidSettings(%orig);
-}
-
-- (id)cornerRadiusSettings {
-    return Anim26ScaledFluidSettings(%orig);
-}
-
-- (id)clippingSettings {
-    return Anim26ScaledFluidSettings(%orig);
-}
-
-%end
-
-%end // SpringBoardAttributesSpeedHooks
-
 %group SpringBoardIconOverlayHooks
 
 %hook SBFluidSwitcherIconOverlayView
 
-- (void)_setUpIconCrossfadeAnimatableProperty {
-    static Ivar timingIvar = NULL;
-    static CAMediaTimingFunction *sLateEase = nil;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        Class overlayCls = NSClassFromString(@"SBFluidSwitcherIconOverlayView");
-        if (overlayCls) {
-            timingIvar = class_getInstanceVariable(overlayCls, "_iconCrossfadeTimingFunction");
-        }
-        sLateEase = [CAMediaTimingFunction functionWithControlPoints:0.84f :0.0f :0.98f :1.0f];
-    });
-
-    if (gConfig.enabled && timingIvar && sLateEase) {
-        object_setIvar(self, timingIvar, sLateEase);
-    }
+- (void)didMoveToSuperview {
     %orig;
-    if (gConfig.enabled && timingIvar && sLateEase) {
-        object_setIvar(self, timingIvar, sLateEase);
+    if (gConfig.enabled) {
+        Anim26ApplyIconOverlayIfPlannedForOverlayView(self);
+    }
+}
+
+- (void)_setUpIconCrossfadeAnimatableProperty {
+    %orig;
+    if (gConfig.enabled) {
+        Anim26ApplyIconOverlayIfPlannedForOverlayView(self);
     }
 }
 
@@ -484,13 +467,8 @@ static void Anim26ApplyIfArmed(SBFluidSwitcherViewController *switcherVC) {
         %init(SpringBoardFluidSpeedHooks);
     }
 
-    Class attrClass = NSClassFromString(@"SBSwitcherAnimationAttributes");
-    if (attrClass && [attrClass instancesRespondToSelector:@selector(cornerRadiusSettings)]) {
-        %init(SpringBoardAttributesSpeedHooks);
-    }
-
     Class iconOverlayClass = NSClassFromString(@"SBFluidSwitcherIconOverlayView");
-    if (iconOverlayClass && [iconOverlayClass instancesRespondToSelector:@selector(_setUpIconCrossfadeAnimatableProperty)]) {
+    if (iconOverlayClass) {
         %init(SpringBoardIconOverlayHooks);
     }
 }
