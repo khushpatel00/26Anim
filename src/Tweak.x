@@ -196,6 +196,7 @@ static void Anim26ApplyIfArmed(SBFluidSwitcherViewController *switcherVC) {
     UIView *pageView = Anim26PageViewForItemContainer(container);
     if (!pageView || !Anim26PageViewIsReadyForAnimation(pageView)) return;
 
+    Anim26ClearStaleSwitcherAnimationsExcept(switcherVC, targetLayout);
     armed.applied = YES;
     if (gLog) {
         os_log_info(gLog, "[Anim26] Applying dir=%{public}ld primary=%{public}ld origin=(%{public}.2f, %{public}.2f) validIcon=%{public}d",
@@ -218,6 +219,7 @@ static void Anim26ApplyIfArmed(SBFluidSwitcherViewController *switcherVC) {
 
 - (void)_cancelInProcessAnimations {
     Anim26ClearArmedTransition(self);
+    Anim26ClearStaleSwitcherAnimationsExcept(self, nil);
     %orig;
 }
 

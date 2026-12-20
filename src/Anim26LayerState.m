@@ -306,15 +306,12 @@ UIView *Anim26PageViewForItemContainer(SBFluidSwitcherItemContainer *container) 
     return Anim26FindSubviewOfClass(container, pageViewClass, 0);
 }
 
-SBFluidSwitcherItemContainer *Anim26ItemContainerForAppLayout(
-    SBFluidSwitcherViewController *switcherVC,
-    id appLayout) {
-    if (!switcherVC || !appLayout) return nil;
-    static Class containerClass = Nil;
+static NSDictionary * _Nullable Anim26VisibleContainersDictionary(
+    SBFluidSwitcherViewController *switcherVC) {
+    if (!switcherVC) return nil;
     static Ivar containersIvar = NULL;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        containerClass = NSClassFromString(@"SBFluidSwitcherItemContainer");
         Class vcCls = NSClassFromString(@"SBFluidSwitcherViewController");
         if (vcCls) {
             containersIvar = class_getInstanceVariable(vcCls, "_visibleItemContainers");
@@ -331,8 +328,26 @@ SBFluidSwitcherItemContainer *Anim26ItemContainerForAppLayout(
             containers = (NSDictionary *)candidate;
         }
     }
+    return [containers isKindOfClass:[NSDictionary class]] ? containers : nil;
+}
+
+static Class _Nullable Anim26ItemContainerClass(void) {
+    static Class containerClass = Nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        containerClass = NSClassFromString(@"SBFluidSwitcherItemContainer");
+    });
+    return containerClass;
+}
+
+SBFluidSwitcherItemContainer *Anim26ItemContainerForAppLayout(
+    SBFluidSwitcherViewController *switcherVC,
+    id appLayout) {
+    if (!switcherVC || !appLayout) return nil;
+    NSDictionary *containers = Anim26VisibleContainersDictionary(switcherVC);
     if (!containers) return nil;
 
+    Class containerClass = Anim26ItemContainerClass();
     id container = containers[appLayout];
     if (container && (!containerClass || [container isKindOfClass:containerClass])) {
         return (SBFluidSwitcherItemContainer *)container;
@@ -343,6 +358,27 @@ SBFluidSwitcherItemContainer *Anim26ItemContainerForAppLayout(
 void Anim26ClearAnimationsAndPerspectiveForPageView(UIView *pageView) {
     if (!pageView) return;
     Anim26ClearAnimationsAndPerspectiveForLayer(pageView.layer);
+}
+
+void Anim26ClearStaleSwitcherAnimationsExcept(
+    SBFluidSwitcherViewController *switcherVC,
+    id _Nullable activeAppLayout) {
+    NSDictionary *containers = Anim26VisibleContainersDictionary(switcherVC);
+    if (!containers.count) return;
+
+    Class containerClass = Anim26ItemContainerClass();
+    for (id appLayout in containers) {
+        if (activeAppLayout && [appLayout isEqual:activeAppLayout]) {
+            continue;
+        }
+        id container = containers[appLayout];
+        if (container && (!containerClass || [container isKindOfClass:containerClass])) {
+            UIView *pageView = Anim26PageViewForItemContainer((SBFluidSwitcherItemContainer *)container);
+            if (pageView) {
+                Anim26ClearAnimationsAndPerspectiveForPageView(pageView);
+            }
+        }
+    }
 }
 
 BOOL Anim26PageViewIsReadyForAnimation(UIView *pageView) {

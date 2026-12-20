@@ -379,6 +379,78 @@ static int test_directional_deformation_geometry(void) {
     return 0;
 }
 
+static int test_regression_matrix_and_benchmark(void) {
+    Anim26Config cfg = Anim26DefaultConfig();
+    CGRect portraitBounds = CGRectMake(0, 0, 768.0, 1024.0);
+    CGRect landscapeBounds = CGRectMake(0, 0, 1024.0, 768.0);
+
+    // 1. Portrait Dock & Home Screen icon origins (open + reverse close symmetry)
+    CGRect portraitDock = CGRectMake(354.0, 934.0, 60.0, 60.0);
+    Anim26PositionClassification pDock = Anim26ClassifyIconPosition(portraitDock, portraitBounds);
+    Anim26TransitionDescriptor dDock = {
+        .direction = Anim26TransitionDirectionOpening,
+        .position = pDock,
+        .normalizedOrigin = pDock.centerDisplacement,
+        .hasValidIconFrame = YES,
+    };
+    Anim26GeometryFrame fDockOpen = Anim26EvaluateGeometryFrame(1.0, dDock, cfg, portraitBounds.size, NO);
+    dDock.direction = Anim26TransitionDirectionClosing;
+    Anim26GeometryFrame fDockClose = Anim26EvaluateGeometryFrame(1.0, dDock, cfg, portraitBounds.size, YES);
+    CHECK(fDockClose.translateY > 20.0);
+    CHECK(fabs(fDockOpen.pitchX) > 1e-4 && fabs(fDockClose.pitchX) > 1e-4);
+
+    // 2. Landscape left/right/folder origins
+    CGRect landscapeFolderApp = CGRectMake(120.0, 354.0, 60.0, 60.0);
+    Anim26PositionClassification pFolder = Anim26ClassifyIconPosition(landscapeFolderApp, landscapeBounds);
+    CHECK(pFolder.primaryDirection == Anim26PrimaryDirectionLeft || pFolder.primaryDirection == Anim26PrimaryDirectionTopLeft || pFolder.primaryDirection == Anim26PrimaryDirectionBottomLeft);
+
+    // 3. App Library / spotlight unavailable icon fallback: never attach CAMeshTransform
+    CALayer *parent = [CALayer layer];
+    parent.bounds = landscapeBounds;
+    CALayer *appA = [CALayer layer];
+    appA.bounds = landscapeBounds;
+    CALayer *appB = [CALayer layer];
+    appB.bounds = landscapeBounds;
+    [parent addSublayer:appA];
+    [parent addSublayer:appB];
+
+    Anim26TransitionDescriptor fallbackDesc = {
+        .direction = Anim26TransitionDirectionOpening,
+        .position = Anim26ClassifyIconPosition(CGRectZero, landscapeBounds),
+        .normalizedOrigin = CGPointZero,
+        .hasValidIconFrame = NO,
+    };
+    [Anim26OpeningAnimator animateOpeningForLayer:appA descriptor:fallbackDesc config:cfg];
+    CHECK([appA animationForKey:kAnim26PitchAnimationKey] != nil);
+    CHECK([appA animationForKey:kAnim26MeshAnimationKey] == nil);
+    CHECK(fabs(parent.sublayerTransform.m34) > 1e-6);
+
+    // 4. Rapid switch & interrupted animation cleanup across layers
+    Anim26ClearAnimationsAndPerspectiveForLayer(appA);
+    CHECK([appA animationForKey:kAnim26PitchAnimationKey] == nil);
+    CHECK([appA animationForKey:kAnim26ScaleXAnimationKey] == nil);
+    CHECK(CATransform3DIsIdentity(parent.sublayerTransform));
+
+    [Anim26ClosingAnimator animateClosingForLayer:appB descriptor:dDock config:cfg];
+    CHECK([appB animationForKey:kAnim26MeshAnimationKey] != nil);
+    Anim26ClearAnimationsAndPerspectiveForLayer(appB);
+    CHECK([appB animationForKey:kAnim26MeshAnimationKey] == nil);
+    CHECK(CATransform3DIsIdentity(parent.sublayerTransform));
+
+    // 5. Keyframe setup benchmark (100 full closing animations with 4x4 mesh)
+    const int iterations = 100;
+    CFAbsoluteTime t0 = CFAbsoluteTimeGetCurrent();
+    for (int i = 0; i < iterations; i++) {
+        [Anim26ClosingAnimator animateClosingForLayer:appB descriptor:dDock config:cfg];
+        Anim26ClearAnimationsAndPerspectiveForLayer(appB);
+    }
+    CFAbsoluteTime elapsedMs = (CFAbsoluteTimeGetCurrent() - t0) * 1000.0;
+    CHECK(elapsedMs >= 0.0 && elapsedMs < 5000.0);
+    printf("BENCHMARK: %d full 4x4 closing setup+cleanup cycles in %.2f ms (%.3f ms/transition)\n",
+           iterations, elapsedMs, elapsedMs / iterations);
+    return 0;
+}
+
 int main(void) {
     @autoreleasepool {
         if (test_config_sanitization() != 0) return 1;
@@ -387,6 +459,7 @@ int main(void) {
         if (test_closing_curve_and_symmetry() != 0) return 1;
         if (test_quartzcore_layer_state_and_attachments() != 0) return 1;
         if (test_directional_deformation_geometry() != 0) return 1;
+        if (test_regression_matrix_and_benchmark() != 0) return 1;
         printf("PASS: All %d unit assertions passed.\n", gAssertionsRun);
     }
     return 0;

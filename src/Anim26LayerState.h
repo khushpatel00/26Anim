@@ -95,6 +95,12 @@ void Anim26ClearAnimationsAndPerspectiveForPageView(UIView *pageView);
 
 /// Returns YES if pageView is visible with non-zero alpha and valid bounds for animation.
 BOOL Anim26PageViewIsReadyForAnimation(UIView *pageView);
+
+/// Clears active Anim26 animations, meshes, and parent perspective across visible containers
+/// except for `activeAppLayout` (pass nil to clear all visible containers).
+void Anim26ClearStaleSwitcherAnimationsExcept(
+    SBFluidSwitcherViewController *switcherVC,
+    id _Nullable activeAppLayout);
 #endif
 
 NS_ASSUME_NONNULL_END
