@@ -8,7 +8,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>All sliders apply live in SpringBoard without needing a respring.</string>
+			<string>Home Up-style live animation tweaker: every switch and slider updates the preview above and SpringBoard immediately without respringing.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -22,6 +22,18 @@
 			<key>default</key>
 			<true/>
 		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>defaults</key>
+			<string>com.khushcodes.26anim</string>
+			<key>key</key>
+			<string>unifiedIconMorph</string>
+			<key>label</key>
+			<string>Unified App-to-Icon Morph</string>
+			<key>default</key>
+			<true/>
+		</dict>
 
 		<dict>
 			<key>cell</key>
@@ -29,7 +41,7 @@
 			<key>label</key>
 			<string>Animation Speed</string>
 			<key>footerText</key>
-			<string>Controls both SpringBoard zoom speed and directional deformation timing (0.25x = slow-mo, 1.0x = stock, 2.5x = fast).</string>
+			<string>Controls both SpringBoard zoom speed and transition timing (0.25x = slow-mo, 1.0x = stock, 2.5x = fast).</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -45,6 +57,62 @@
 			<key>default</key>
 			<real>1.0</real>
 			<key>showValue</key>
+			<true/>
+			<key>isContinuous</key>
+			<true/>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Spring Damping (Bounciness)</string>
+			<key>footerText</key>
+			<string>Lower values (0.55–0.85) add bouncy Home Up overshoot; higher values (1.0–1.5) make transitions crisp and tight.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>defaults</key>
+			<string>com.khushcodes.26anim</string>
+			<key>key</key>
+			<string>springDampingMultiplier</string>
+			<key>min</key>
+			<real>0.5</real>
+			<key>max</key>
+			<real>1.5</real>
+			<key>default</key>
+			<real>1.0</real>
+			<key>showValue</key>
+			<true/>
+			<key>isContinuous</key>
+			<true/>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>App Icon Morph Timing</string>
+			<key>footerText</key>
+			<string>Controls when the app window dissolves into the app icon: 0.0 = right after start, 0.5 = midway, 1.0 = right before landing on the icon.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>defaults</key>
+			<string>com.khushcodes.26anim</string>
+			<key>key</key>
+			<string>iconRevealTiming</string>
+			<key>min</key>
+			<real>0.0</real>
+			<key>max</key>
+			<real>1.0</real>
+			<key>default</key>
+			<real>0.72</real>
+			<key>showValue</key>
+			<true/>
+			<key>isContinuous</key>
 			<true/>
 		</dict>
 
@@ -71,30 +139,7 @@
 			<real>1.0</real>
 			<key>showValue</key>
 			<true/>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>App Icon Morph Timing</string>
-			<key>footerText</key>
-			<string>Controls when the app window dissolves into the app icon as one object: 0.0 = right after start, 0.5 = midway, 1.0 = right before landing on the icon slot.</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSSliderCell</string>
-			<key>defaults</key>
-			<string>com.khushcodes.26anim</string>
-			<key>key</key>
-			<string>iconRevealTiming</string>
-			<key>min</key>
-			<real>0.0</real>
-			<key>max</key>
-			<real>1.0</real>
-			<key>default</key>
-			<real>0.72</real>
-			<key>showValue</key>
+			<key>isContinuous</key>
 			<true/>
 		</dict>
 
@@ -102,9 +147,70 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>Complementary Tilt Intensity</string>
+			<string>Home Screen &amp; Wallpaper (Home Up)</string>
 			<key>footerText</key>
-			<string>Master multiplier for complementary perspective pitch and yaw (0.0 = flat, 1.0 = balanced default, 2.0 = dramatic).</string>
+			<string>Adjust how far Home Screen icons zoom back, wallpaper parallax zoom depth, and background blur intensity when apps open.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>defaults</key>
+			<string>com.khushcodes.26anim</string>
+			<key>key</key>
+			<string>homeScreenScale</string>
+			<key>min</key>
+			<real>0.75</real>
+			<key>max</key>
+			<real>1.0</real>
+			<key>default</key>
+			<real>0.9</real>
+			<key>showValue</key>
+			<true/>
+			<key>isContinuous</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>defaults</key>
+			<string>com.khushcodes.26anim</string>
+			<key>key</key>
+			<string>wallpaperScale</string>
+			<key>min</key>
+			<real>0.95</real>
+			<key>max</key>
+			<real>1.25</real>
+			<key>default</key>
+			<real>1.1</real>
+			<key>showValue</key>
+			<true/>
+			<key>isContinuous</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>defaults</key>
+			<string>com.khushcodes.26anim</string>
+			<key>key</key>
+			<string>homeScreenBlur</string>
+			<key>min</key>
+			<real>0.0</real>
+			<key>max</key>
+			<real>1.0</real>
+			<key>default</key>
+			<real>1.0</real>
+			<key>showValue</key>
+			<true/>
+			<key>isContinuous</key>
+			<true/>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>3D Tilt &amp; Spatial Depth</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -120,6 +226,8 @@
 			<key>default</key>
 			<real>1.0</real>
 			<key>showValue</key>
+			<true/>
+			<key>isContinuous</key>
 			<true/>
 		</dict>
 
@@ -141,8 +249,10 @@
 			<key>max</key>
 			<real>24.0</real>
 			<key>default</key>
-			<real>7.5</real>
+			<real>9.0</real>
 			<key>showValue</key>
+			<true/>
+			<key>isContinuous</key>
 			<true/>
 		</dict>
 
@@ -164,8 +274,10 @@
 			<key>max</key>
 			<real>24.0</real>
 			<key>default</key>
-			<real>7.5</real>
+			<real>9.0</real>
 			<key>showValue</key>
+			<true/>
+			<key>isContinuous</key>
 			<true/>
 		</dict>
 
@@ -187,8 +299,10 @@
 			<key>max</key>
 			<real>12.0</real>
 			<key>default</key>
-			<real>2.8</real>
+			<real>3.2</real>
 			<key>showValue</key>
+			<true/>
+			<key>isContinuous</key>
 			<true/>
 		</dict>
 
@@ -215,6 +329,8 @@
 			<real>1050.0</real>
 			<key>showValue</key>
 			<true/>
+			<key>isContinuous</key>
+			<true/>
 		</dict>
 
 		<dict>
@@ -235,8 +351,10 @@
 			<key>max</key>
 			<real>50.0</real>
 			<key>default</key>
-			<real>18.0</real>
+			<real>22.0</real>
 			<key>showValue</key>
+			<true/>
+			<key>isContinuous</key>
 			<true/>
 		</dict>
 
@@ -258,8 +376,10 @@
 			<key>max</key>
 			<real>6.0</real>
 			<key>default</key>
-			<real>1.8</real>
+			<real>2.4</real>
 			<key>showValue</key>
+			<true/>
+			<key>isContinuous</key>
 			<true/>
 		</dict>
 
@@ -283,6 +403,8 @@
 			<key>default</key>
 			<real>0.45</real>
 			<key>showValue</key>
+			<true/>
+			<key>isContinuous</key>
 			<true/>
 		</dict>
 
